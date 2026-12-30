@@ -1,0 +1,9 @@
+{% extends "head.html" %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='studio.css') }}">{% endblock %}
+{% block body %} data-user="{{ user.id }}"{% endblock %}
+{% block main %}<header class="bar"><a class="logo" href="/">첫출근</a><nav aria-label="운영실">
+{% if user.role in ('author','reviewer') %}<a href="{{ url_for('studio') }}">매뉴얼과 콘텐츠</a><a href="/">직원 화면 보기</a>{% endif %}
+{% if user.role == 'admin' %}<a href="{{ url_for('people') }}">직원 계정</a><a href="{{ url_for('moderation') }}">게시판 관리</a>{% endif %}
+<a href="{{ url_for('password') }}">비밀번호</a></nav><span>{{ user.name }} ({{ ROLES[user.role] }})</span>
+<form method="post" action="{{ url_for('log_out') }}"><button class="btn small">퇴근</button></form></header>
+<main class="desk">{% block desk %}{% endblock %}</main><footer class="desk note noprint" id="version">지금 도는 판: {{ pin() }}</footer><script src="{{ url_for('static', filename='studio.js') }}" type="module"></script>{% endblock %}

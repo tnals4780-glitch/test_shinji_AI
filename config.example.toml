@@ -1,0 +1,8 @@
+# config.toml로 복사해 필요할 때 수정합니다.
+# DB를 처음 만들기 전에 두 포트를 정합니다.
+port = 18882
+db_port = 56483
+allowed_hosts = ["localhost", "127.0.0.1"]
+https = false
+session_hours = 10
+idle_minutes = 60

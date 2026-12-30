@@ -1,0 +1,4 @@
+{% extends "studio_base.html" %}{% block title %}자리에 붙일 119 안내문{% endblock %}
+{% block desk %}<div class="noprint stack"><h1>자리에 붙일 119 안내문</h1><p>서버가 꺼져 있으면 이 앱을 새로 열 수 없습니다. 그때도 볼 수 있게 인쇄해서 일하는 자리에 붙여 주세요.</p><div class="row"><button class="btn main" id="print" type="button">인쇄하기</button></div></div>
+<article class="aidcard"><h2>사람이 다쳤거나 위험하면</h2><ol><li>답을 찾거나 기다리지 마세요.</li><li>지금 곁에 있는 사람과 담당자에게 알리세요.</li><li>목숨이 위험하면 119에 전화하세요.</li></ol><p class="number">119</p>
+<dl><dt>이곳의 주소와 위치</dt><dd></dd><dt>담당자와 전화번호</dt><dd></dd>{% if contact %}<dt>회사 비상 연락처</dt><dd class="told">{{ contact }}</dd>{% endif %}</dl><p>다친 사람을 어떻게 도울지는 매뉴얼의 응급 절을 따르세요. 앱에서는 ‘다쳤거나 위험해요’를 누르면 나옵니다.</p></article>{% endblock %}

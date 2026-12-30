@@ -1,0 +1,21 @@
+{% extends "studio_base.html" %}{% block title %}{{ '개정본 올리기' if manual else '새 매뉴얼 올리기' }}{% endblock %}
+{% block desk %}<h1>{{ manual.title + ' 개정본 올리기' if manual else '새 매뉴얼 올리기' }}</h1>
+{% if manual %}<p class="warn">올리면 새 판과 지금 판을 비교합니다. 근거로 쓴 절, 그 윗절과 하위 절, 절 제목, 첫머리의 글이 바뀐 게임, 퀴즈, 영상은 바로 직원에게서 멈추고, 검수자가 바뀐 글을 보고 ‘그대로 맞음’을 확인하면 다시 열립니다. 띄어쓰기나 문서 번호, 판 번호, 날짜만 바뀐 것은 멈추지 않습니다. 무엇이 멈추는지는 올리기 전에 먼저 보여 줍니다.</p>{% endif %}
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<form method="post"{% if manual %} data-stops="{{ url_for('stops', mid=manual.id) }}"{% endif %} class="form" enctype="multipart/form-data"><input type="hidden" name="csrf" id="csrf" value="{{ user.csrf }}"><input type="hidden" name="source_file" id="source_file" value="{{ form.source_file or '' }}"><input type="hidden" name="read_id" id="read_id" value="{{ form.read_id or '' }}">
+<div class="drop" id="drop"><label for="file">매뉴얼 파일</label><input type="file" id="file" name="file" accept=".pdf,.docx,.hwpx,.txt,.md,.hwp,.doc">
+<p class="note">PDF, 워드(.docx), 텍스트(.txt, .md), 한글(.hwpx) 파일을 이 칸에 끌어다 놓아도 됩니다. 20MB, 300쪽, 60,000자까지 읽습니다.</p>
+<details><summary>읽지 못하는 파일이라면</summary><ul><li>.hwp 파일: 한글에서 ‘다른 이름으로 저장’을 눌러 .hwpx나 PDF로 바꿔 올려 주세요.</li><li>.doc 파일: 워드에서 .docx로 다시 저장해 올려 주세요.</li><li>종이를 스캔한 PDF: 그림뿐이라 글자를 읽을 수 없습니다. 글자를 선택할 수 있는 원본을 올리거나 아래 본문 칸에 직접 적어 주세요.</li></ul></details>
+<div id="read" role="status"></div></div>
+{% if form.source_file and (form.edges or form.hidden or form.joints or form.spaces) %}<div id="kept">{% for k in ('edges', 'hidden', 'joints', 'spaces') %}<input type="hidden" name="{{ k }}" value="{{ form[k] or '' }}">{% endfor %}</div>{% endif %}
+{% if manual %}<input type="hidden" name="expected" value="{{ form.expected }}">
+<div><label for="note">무엇이 바뀌었나요?</label><input id="note" name="note" type="text" maxlength="300" required value="{{ form.note or '' }}"><p class="note">직원이 받는 개정 편지의 제목이 됩니다.</p></div>
+{% endif %}<div><label for="title">매뉴얼 제목</label><input id="title" name="title" type="text" maxlength="120" required value="{{ form.title or '' }}"><p class="note">직원에게 이대로 보입니다. 파일 이름에서 가져온 제목이 맞는지 확인해 주세요. 판 번호(v1, v2)는 앱이 따로 붙이니 제목에 적지 않습니다.</p></div>
+<div><label for="photos">현장 사진 (없어도 됨)</label><input type="file" id="photos" name="photos" multiple accept="image/jpeg,image/png,image/webp"><p class="note">설비, 부품, 도구, 작업 자리 사진을 여러 장 고를 수 있습니다. 매뉴얼 파일 속 그림도 함께 꺼내 후보로 보여 줍니다. 얼굴이나 고객 정보가 찍힌 사진은 올리지 마세요.</p></div>
+<div><label for="departments">볼 수 있는 부서</label><input id="departments" name="departments" type="text" value="{{ form.departments or '' }}">
+<div class="row" id="known">{% for d in known %}<button type="button" class="btn small" data-dept="{{ d }}">{{ d }}</button>{% endfor %}</div>
+<p class="note">비워 두면 전 직원이 봅니다. 부서를 정하면 이 매뉴얼로 만든 게임, 퀴즈, 영상, 검색과 질문도 그 부서만 봅니다.</p></div>
+<details id="read_text"{{ " open" if form.text }}><summary><b>읽은 본문 보기와 고치기</b> <span class="note">파일이 없으면 여기에 직접 적어도 됩니다.</span></summary><label class="sr" for="text">읽은 본문</label><p class="note">파일을 고르면 여기에 채워집니다. 틀리게 읽은 글자를 고치세요. ‘# 제목’으로 시작하는 줄이 절 제목입니다.</p>
+<textarea id="text" name="text" rows="16" required maxlength="70000">{{ form.text or '' }}</textarea></details>
+<div class="row"><button class="btn main">{{ '개정본 올리고 정리하기' if manual else '올리고 정리하기' }}</button><button class="btn" name="how" value="split">AI 없이 올리기</button><a class="btn" href="{{ url_for('studio') }}">올리지 않기</a></div><p class="note">‘AI 없이 올리기’는 기다리지 않고 매뉴얼을 문장마다 나누기만 합니다. 종류는 담당자가 고릅니다. 나중에 로컬 AI로 다시 정리할 수 있습니다.</p></form>
+{% endblock %}

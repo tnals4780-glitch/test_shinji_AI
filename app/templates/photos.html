@@ -1,0 +1,18 @@
+{% extends "studio_base.html" %}{% from "steps.html" import steps, csrf %}{% block title %}사진 확인{% endblock %}
+{% block desk %}{{ steps(2) }}<p><a href="{{ url_for('version', vid=info.id) }}">{{ info.title }} v{{ info.version }}</a></p><h1>사진 이름과 종류 확인</h1>
+<p>올린 사진과 매뉴얼 파일 속 그림입니다. 이름과 종류를 확인한 사진만 초안의 사진 칸에 후보로 나옵니다. 사진에 찍힌 촬영 위치와 기기 정보는 지우고 저장했습니다.</p>
+{% if failed %}<p class="warn" role="alert">읽지 못한 사진이 {{ failed }}장 있습니다. JPG, PNG, WEBP로 바꿔 다시 올려 주세요.</p>{% endif %}
+{% if left %}<p class="warn" role="alert">그사이 다른 사람이 이름이나 종류를 고친 사진 {{ left }}장은 그 사람이 고친 값으로 두었습니다. 아래에서 확인해 주세요.</p>{% endif %}
+{% if vanished %}<p class="error" role="alert">화면을 연 뒤 다른 사람이 ‘쓰지 않음’으로 뺀 사진이 {{ vanished|length }}장 있습니다: {{ vanished|join(', ') }}. 이 사진에 적은 이름과 종류는 저장하지 않았습니다. 꼭 필요한 사진이면 다시 올려 주세요.{% if request.method == 'POST' %} 나머지 사진도 아직 저장하지 않았으니 확인한 뒤 다시 ‘사진 확인 완료’를 눌러 주세요.{% endif %}</p>{% endif %}
+{% if crossed %}<p class="error" role="alert">화면을 연 뒤 다른 사람이 사진 {{ crossed|length }}장을 고쳐 저장하지 않았습니다. 표시한 사진의 지금 값을 보고, 내가 적은 값이 맞으면 다시 ‘사진 확인 완료’를 눌러 주세요.</p>{% endif %}
+{% if info.facts_state == 'running' %}<p class="note">로컬 AI가 매뉴얼을 정리하는 동안 먼저 확인해도 됩니다.</p>{% endif %}
+{% if photos %}<form method="post" id="named" action="{{ url_for('confirm_photos', vid=info.id) }}" class="stack">{{ csrf(user) }}
+<div class="tiles named">{% for p in photos %}<fieldset class="tile"><legend class="sr">{{ p.name or '이름 없는 사진' }}</legend><img src="/media/photo/{{ p.id }}" alt=""><div>
+<p class="note">{{ '매뉴얼 속 그림' if p.origin == 'manual' else '올린 사진' }}{{ ', ' ~ p.page ~ '쪽' if p.page }} {% if p.state == 'new' %}<span class="tag ask">확인 필요</span>{% endif %}</p>
+{% if p.crossed %}<p class="warn">다른 사람이 고친 값: {{ p.theirs }} ({{ p.now_kind }})</p>{% endif %}<input type="hidden" name="was_{{ p.id }}" value="{{ p.was }}">
+<label for="n{{ p.id }}">이름</label><input type="text" id="n{{ p.id }}" name="name_{{ p.id }}" value="{{ p.name }}" maxlength="40" {{ 'disabled' if user.role != 'author' }}>
+<label for="k{{ p.id }}">종류</label><select id="k{{ p.id }}" name="kind_{{ p.id }}" {{ 'disabled' if user.role != 'author' }}>{% for k in PHOTO_KINDS %}<option {{ 'selected' if k == p.kind }}>{{ k }}</option>{% endfor %}</select>
+<label class="check"><input type="checkbox" name="drop_{{ p.id }}" value="1" {{ 'checked' if p.drop }} {{ 'disabled' if user.role != 'author' }}> 쓰지 않음</label></div></fieldset>{% endfor %}</div>
+{% if user.role == 'author' %}<div class="tools"><button class="btn main">사진 확인 완료</button></div>{% endif %}</form>{% else %}<p class="box">아직 사진이 없습니다. 사진 없이도 만들 수 있고, 초안이 나오면 어떤 사진이 필요한지 알려 줍니다.</p>{% endif %}
+{% if user.role == 'author' %}<section class="box"><h2>사진 더 올리기</h2><form method="post" enctype="multipart/form-data" class="row" id="more" action="{{ url_for('add_photos', vid=info.id) }}">{{ csrf(user) }}<input type="file" name="photos" multiple required accept="image/jpeg,image/png,image/webp" aria-label="사진 고르기"><button class="btn">올리기</button></form><p class="note">위에서 고친 이름과 종류는 함께 저장됩니다.</p><p class="note">얼굴, 이름표, 고객 정보가 찍힌 사진은 올리지 마세요.</p></section>
+{% if gone %}<section class="box"><h2>쓰지 않는 사진 {{ gone|length }}장</h2><p>{{ gone|map(attribute='name')|map('default', '이름 없는 사진', true)|join(', ') }}</p><p class="note">아무도 볼 수 없지만 파일은 이 PC에 남아 있습니다. 완전히 지우면 되돌릴 수 없습니다. 이미 떠 둔 백업에는 남아 있습니다.</p><form method="post" action="{{ url_for('erase_photos', vid=info.id) }}">{{ csrf(user) }}<button class="btn danger" data-sure="되돌릴 수 없습니다. 정말 지우기">파일까지 완전히 지우기</button></form></section>{% endif %}{% endif %}{% endblock %}

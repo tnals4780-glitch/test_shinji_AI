@@ -1,0 +1,4 @@
+https://github.com/FFmpeg/nv-codec-headers.git
+833faee5f7b8d3f56444347c587f4aed11ee213f
+
+MIT. 조건은 소스의 include/ffnvcodec/*.h 첫머리에 있습니다.

@@ -1,0 +1,13 @@
+.runtime/
+.venv/
+config.toml
+local_ai/runtime/
+local_ai/downloads/
+local_ai/cache/
+local_ai/tmp/
+local_ai/logs/
+__pycache__/
+*.pyc
+*.log
+*.gguf
+.env*

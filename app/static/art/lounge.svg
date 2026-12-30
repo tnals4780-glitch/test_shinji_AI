@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1950 1000"><g stroke="#4f7396" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+<!-- 우편함 -->
+<path d="M225 600V905" stroke="#4f7396" stroke-width="26"/><path d="M225 600V903" stroke="#c9dff2" stroke-width="16"/><ellipse cx="225" cy="908" rx="62" ry="12" fill="#c9dff2"/>
+<path d="M118 400q0-70 105-70t105 70v205H118z" fill="#f2701d"/><path d="M285 345q43 16 43 58v202h-34V400q0-38-9-55z" fill="#d9481a" stroke="none"/><path d="M118 400q0-70 105-70t105 70v205H118z" fill="none"/>
+<path d="M150 418h146v26H150z" fill="#34334a"/><path d="M168 436l8-58 104 8-4 50z" fill="#fffdf4"/><path d="M176 380l50 32 52-26" fill="none" stroke-width="3"/><path d="M150 440h146v10H150z" fill="#f2701d"/><path d="M160 500h126v64H160z" fill="#fffdf4"/><path d="M160 500l63 38 63-38" fill="none" stroke-width="4"/>
+<!-- 매뉴얼 책장 -->
+<path d="M430 330h340v555H430z" fill="#fdf3e3"/><path d="M738 330h32v555h-32z" fill="#f3e2c6" stroke="none"/><path d="M452 354h284v150H452zM452 526h284v150H452zM452 698h284v165H452z" fill="#d3e6f7"/><path d="M430 330h340v555H430z" fill="none"/>
+<g stroke-width="4"><path d="M462 374h34v128h-34z" fill="#fbe08a"/><path d="M498 384h30v118h-30z" fill="#8fb4e8"/><path d="M530 370h38v132h-38z" fill="#fffdf6"/><path d="M572 380h30v122h-30z" fill="#f7b98a"/><path d="M612 502l22-122 30 6-20 116z" fill="#fffdf6"/><path d="M676 376h40v126h-40z" fill="#b9d8c4"/>
+<path d="M466 546h40v128h-40z" fill="#f7b98a"/><path d="M508 552h32v122h-32z" fill="#fffdf6"/><path d="M542 540h34v134h-34z" fill="#b9d8c4"/><path d="M600 610h122v64H600z" fill="#f5d9ae"/><path d="M640 632h42v18h-42z" fill="#fffdf4"/>
+<path d="M462 740h124v122H462z" fill="#f5d9ae"/><path d="M502 774h44v22h-44z" fill="#fffdf4"/><path d="M604 722h34v140h-34z" fill="#8fb4e8"/><path d="M640 730h32v132h-32z" fill="#fbe08a"/><path d="M676 718h40v144h-40z" fill="#fffdf6"/></g>
+<!-- 게시판 틀 -->
+<path d="M842 222h596v420H842z" fill="#fdf3e3"/><path d="M866 246h548v372H866z" fill="#f7e3bd"/>
+<!-- 화면과 수납장 -->
+<path d="M1508 250h390v242h-390z" fill="#4f7396"/><path d="M1690 492h26v22h-26z" fill="#4f7396"/>
+<path d="M1530 690h350v190h-350z" fill="#fdf3e3"/><path d="M1520 672h370v24h-370z" fill="#fdf3e3"/><path d="M1705 700v176M1680 768v36M1730 768v36" fill="none"/><path d="M1845 700h33v178h-33z" fill="#f3e2c6" stroke="none"/>
+<path d="M1560 672l-8-58h62l-8 58z" fill="#fffdf6"/><path d="M1614 628q24 0 20 18t-24 14" fill="none"/>
+<path d="M1812 672l-10-46h66l-10 46z" fill="#f7b98a"/><path d="M1834 626q-46-20-44-72 34 14 44 60 2-60 34-82 16 50-22 84 34-28 54-14-16 26-54 28z" fill="#b9d8c4"/>
+</g></svg>

@@ -1,0 +1,1033 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "episode.schema.json",
+ "title": "첫출근 에피소드",
+ "description": "단서 찾기 → 재촉 막기 → 결정 → 결과·되감기 틀에 넣는 이야기 한 편. 코드에는 이야기 문구를 두지 않는다.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schema_version",
+  "title",
+  "tagline",
+  "cover",
+  "source",
+  "intro",
+  "rounds",
+  "lesson"
+ ],
+ "properties": {
+  "schema_version": {
+   "const": 1
+  },
+  "title": {
+   "type": "string",
+   "minLength": 2,
+   "maxLength": 40
+  },
+  "tagline": {
+   "type": "string",
+   "minLength": 5,
+   "maxLength": 160,
+   "description": "표지에 나오는 한두 문장"
+  },
+  "cover": {
+   "type": "string",
+   "minLength": 1,
+   "maxLength": 40,
+   "description": "art_catalog.json의 images 키"
+  },
+  "minutes": {
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 15
+  },
+  "source": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "manual_title",
+    "version",
+    "departments"
+   ],
+   "properties": {
+    "manual_title": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120
+    },
+    "version": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "departments": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+     },
+     "minItems": 0,
+     "maxItems": 20,
+     "description": "볼 수 있는 부서. 빈 배열이면 전 직원"
+    },
+    "content_sha256": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    }
+   },
+   "description": "매뉴얼 근거와 버전, 부서 제한. 앱이 저장할 때 서버의 값으로 다시 쓴다."
+  },
+  "intro": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "image",
+     "caption",
+     "speaker",
+     "line"
+    ],
+    "properties": {
+     "image": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "description": "art_catalog.json의 images 키"
+     },
+     "caption": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "description": "때와 장소"
+     },
+     "speaker": {
+      "type": "string",
+      "enum": [
+       "park",
+       "minsu",
+       "lee",
+       "vet",
+       "stock",
+       "rookie",
+       "narration"
+      ],
+      "description": "park 봉 반장, minsu 남 대리, lee 표 검사원, vet 맹 기사, stock 구보람 씨(창고), rookie 주인공, narration 해설"
+     },
+     "line": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 90
+     }
+    }
+   },
+   "minItems": 2,
+   "maxItems": 5,
+   "description": "도입 만화 컷"
+  },
+  "rounds": {
+   "type": "array",
+   "items": {
+    "if": {
+     "properties": {
+      "play": {
+       "const": "sequence"
+      }
+     },
+     "required": [
+      "play"
+     ]
+    },
+    "then": {
+     "$ref": "#/$defs/sequence"
+    },
+    "else": {
+     "if": {
+      "properties": {
+       "play": {
+        "const": "find"
+       }
+      },
+      "required": [
+       "play"
+      ]
+     },
+     "then": {
+      "$ref": "#/$defs/find"
+     },
+     "else": {
+      "$ref": "#/$defs/story"
+     }
+    }
+   },
+   "minItems": 1,
+   "maxItems": 3
+  },
+  "lesson": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "title",
+    "steps",
+    "rules"
+   ],
+   "properties": {
+    "title": {
+     "type": "string",
+     "minLength": 2,
+     "maxLength": 60
+    },
+    "steps": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 60
+     },
+     "minItems": 2,
+     "maxItems": 5
+    },
+    "rules": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "text",
+       "source_section"
+      ],
+      "properties": {
+       "text": {
+        "type": "string",
+        "minLength": 4,
+        "maxLength": 240,
+        "description": "매뉴얼 문장"
+       },
+       "source_section": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "description": "근거가 적힌 매뉴얼 절. 입력 sections의 키와 정확히 같아야 한다."
+       },
+       "facts": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "pattern": "^F[0-9]{1,6}$"
+        },
+        "maxItems": 20,
+        "description": "근거로 쓴 정리 자료 항목의 id"
+       }
+      }
+     },
+     "minItems": 1,
+     "maxItems": 5
+    }
+   }
+  }
+ },
+ "$defs": {
+  "story": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "when",
+    "place",
+    "scene",
+    "order",
+    "clues",
+    "pushes",
+    "question",
+    "choices"
+   ],
+   "properties": {
+    "when": {
+     "type": "string",
+     "minLength": 2,
+     "maxLength": 40
+    },
+    "place": {
+     "type": "string",
+     "minLength": 2,
+     "maxLength": 40
+    },
+    "scene": {
+     "type": "string",
+     "description": "art_catalog.json의 scenes 키"
+    },
+    "order": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "speaker",
+      "line"
+     ],
+     "properties": {
+      "speaker": {
+       "type": "string",
+       "enum": [
+        "park",
+        "minsu",
+        "lee",
+        "vet",
+        "stock",
+        "rookie",
+        "narration"
+       ],
+       "description": "park 봉 반장, minsu 남 대리, lee 표 검사원, vet 맹 기사, stock 구보람 씨(창고), rookie 주인공, narration 해설"
+      },
+      "line": {
+       "type": "string",
+       "minLength": 2,
+       "maxLength": 120
+      }
+     }
+    },
+    "labels": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 24
+     },
+     "description": "그림의 빈 표지판에 얹는 글. 키는 그 scene의 labels에 있는 이름"
+    },
+    "clues": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "spot",
+       "name",
+       "detail",
+       "card",
+       "source_section"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,23}$"
+       },
+       "spot": {
+        "type": "string",
+        "minLength": 0,
+        "maxLength": 24,
+        "description": "그림 속 자리. 비우면 물건 위에 띄우지 않고 글자 카드로 보여 준다"
+       },
+       "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 14,
+        "description": "그림 위 이름표"
+       },
+       "detail": {
+        "type": "string",
+        "minLength": 5,
+        "maxLength": 240,
+        "description": "조사했을 때 보이는 글"
+       },
+       "card": {
+        "type": "string",
+        "minLength": 4,
+        "maxLength": 80,
+        "description": "재촉을 막을 때 쓰는 단서 카드 한 문장"
+       },
+       "source_section": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "description": "근거가 적힌 매뉴얼 절. 입력 sections의 키와 정확히 같아야 한다."
+       },
+       "facts": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "pattern": "^F[0-9]{1,6}$"
+        },
+        "maxItems": 20,
+        "description": "근거로 쓴 정리 자료 항목의 id"
+       },
+       "photo": {
+        "type": "object",
+        "description": "담당자가 사진 칸에 넣은 사진. area 는 직원이 눌러서 찾을 곳 [왼쪽, 위, 너비, 높이] %",
+        "additionalProperties": false,
+        "required": [
+         "key",
+         "what"
+        ],
+        "properties": {
+         "key": {
+          "type": "string",
+          "pattern": "^photo_[0-9]+$"
+         },
+         "what": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "담당자용 사진 설명. 직원에게 말로 보이지 않는다"
+         },
+         "area": {
+          "type": "array",
+          "items": {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 100
+          },
+          "minItems": 4,
+          "maxItems": 4
+         },
+         "ask": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "직원이 사진에서 찾을 때 듣는 말. 없으면 앱이 이름표로 만든다"
+         }
+        }
+       }
+      }
+     },
+     "minItems": 2,
+     "maxItems": 6
+    },
+    "pushes": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "speaker",
+       "line",
+       "answers",
+       "comeback"
+      ],
+      "properties": {
+       "speaker": {
+        "type": "string",
+        "enum": [
+         "park",
+         "minsu",
+         "lee",
+         "vet",
+         "stock",
+         "rookie",
+         "narration"
+        ],
+        "description": "park 봉 반장, minsu 남 대리, lee 표 검사원, vet 맹 기사, stock 구보람 씨(창고), rookie 주인공, narration 해설"
+       },
+       "line": {
+        "type": "string",
+        "minLength": 2,
+        "maxLength": 120,
+        "description": "재촉하는 말"
+       },
+       "answers": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "clue",
+          "reply"
+         ],
+         "properties": {
+          "clue": {
+           "type": "string",
+           "pattern": "^[a-z][a-z0-9_]{0,23}$"
+          },
+          "reply": {
+           "type": "string",
+           "minLength": 4,
+           "maxLength": 160
+          }
+         }
+        },
+        "minItems": 1,
+        "maxItems": 4,
+        "description": "이 말에 답이 되는 단서"
+       },
+       "comeback": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 90,
+        "description": "막혔을 때 상대의 반응"
+       }
+      }
+     },
+     "minItems": 1,
+     "maxItems": 3
+    },
+    "actions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "spot",
+       "name",
+       "detail",
+       "button",
+       "choice"
+      ],
+      "properties": {
+       "spot": {
+        "type": "string",
+        "minLength": 0,
+        "maxLength": 24,
+        "description": "그림 속 자리. 비우면 물건 위에 띄우지 않고 글자 카드로 보여 준다"
+       },
+       "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 14
+       },
+       "detail": {
+        "type": "string",
+        "minLength": 4,
+        "maxLength": 160
+       },
+       "button": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 20
+       },
+       "choice": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,23}$"
+       }
+      }
+     },
+     "minItems": 0,
+     "maxItems": 2,
+     "description": "현장에서 바로 저지를 수 있는 행동. choice로 연결된 결과로 간다."
+    },
+    "question": {
+     "type": "string",
+     "minLength": 4,
+     "maxLength": 90
+    },
+    "choices": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "text",
+       "correct",
+       "result",
+       "source_section"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,23}$"
+       },
+       "text": {
+        "type": "string",
+        "minLength": 4,
+        "maxLength": 120,
+        "description": "주인공이 하는 말이나 행동"
+       },
+       "correct": {
+        "type": "boolean"
+       },
+       "source_section": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "description": "근거가 적힌 매뉴얼 절. 입력 sections의 키와 정확히 같아야 한다."
+       },
+       "result": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "image",
+         "title",
+         "text"
+        ],
+        "properties": {
+         "image": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "art_catalog.json의 images 키"
+         },
+         "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+         },
+         "text": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 400
+         },
+         "severe": {
+          "type": "boolean",
+          "default": false,
+          "description": "크게 위험한 선택. 참이면 처음 골라도 강한 장면을 보여 준다"
+         },
+         "effect": {
+          "enum": [
+           "none",
+           "flash",
+           "shake"
+          ],
+          "default": "none"
+         },
+         "sound_word": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12,
+          "description": "그림 위에 크게 얹는 소리말. 예: 파직!"
+         }
+        },
+        "description": "이 선택의 결과 장면"
+       },
+       "facts": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "pattern": "^F[0-9]{1,6}$"
+        },
+        "maxItems": 20,
+        "description": "근거로 쓴 정리 자료 항목의 id"
+       },
+       "photo": {
+        "type": "object",
+        "description": "담당자가 사진 칸에 넣은 사진. area 는 직원이 눌러서 찾을 곳 [왼쪽, 위, 너비, 높이] %",
+        "additionalProperties": false,
+        "required": [
+         "key",
+         "what"
+        ],
+        "properties": {
+         "key": {
+          "type": "string",
+          "pattern": "^photo_[0-9]+$"
+         },
+         "what": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "담당자용 사진 설명. 직원에게 말로 보이지 않는다"
+         },
+         "area": {
+          "type": "array",
+          "items": {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 100
+          },
+          "minItems": 4,
+          "maxItems": 4
+         },
+         "ask": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "직원이 사진에서 찾을 때 듣는 말. 없으면 앱이 이름표로 만든다"
+         }
+        }
+       },
+       "harm": {
+        "type": "string",
+        "maxLength": 300,
+        "description": "이러면 무슨 일이 생기나요? 매뉴얼에 적힌 결과나 담당자가 적은 결과. 비우면 매뉴얼 문장만 보여 준다"
+       }
+      }
+     },
+     "minItems": 2,
+     "maxItems": 4,
+     "description": "correct가 true인 선택은 정확히 하나"
+    }
+   }
+  },
+  "sequence": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "play",
+    "when",
+    "place",
+    "scene",
+    "order",
+    "question",
+    "items",
+    "good"
+   ],
+   "description": "순서 맞추기. items에 적힌 차례가 정답이다. 섞는 것과 판정은 서버가 한다",
+   "properties": {
+    "play": {
+     "const": "sequence"
+    },
+    "when": {
+     "type": "string",
+     "minLength": 2,
+     "maxLength": 40
+    },
+    "place": {
+     "type": "string",
+     "minLength": 2,
+     "maxLength": 40
+    },
+    "scene": {
+     "type": "string",
+     "description": "art_catalog.json의 scenes 키"
+    },
+    "order": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "speaker",
+      "line"
+     ],
+     "properties": {
+      "speaker": {
+       "type": "string",
+       "enum": [
+        "park",
+        "minsu",
+        "lee",
+        "vet",
+        "stock",
+        "rookie",
+        "narration"
+       ],
+       "description": "park 봉 반장, minsu 남 대리, lee 표 검사원, vet 맹 기사, stock 구보람 씨(창고), rookie 주인공, narration 해설"
+      },
+      "line": {
+       "type": "string",
+       "minLength": 2,
+       "maxLength": 120
+      }
+     }
+    },
+    "labels": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 24
+     },
+     "description": "그림의 빈 표지판에 얹는 글. 키는 그 scene의 labels에 있는 이름"
+    },
+    "question": {
+     "type": "string",
+     "minLength": 4,
+     "maxLength": 90
+    },
+    "items": {
+     "type": "array",
+     "minItems": 3,
+     "maxItems": 6,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "text",
+       "source_section"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,23}$"
+       },
+       "text": {
+        "type": "string",
+        "minLength": 2,
+        "maxLength": 120,
+        "description": "할 일이나 눈앞의 상황 한 줄"
+       },
+       "source_section": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "description": "근거가 적힌 매뉴얼 절. 입력 sections의 키와 정확히 같아야 한다."
+       },
+       "facts": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "pattern": "^F[0-9]{1,6}$"
+        },
+        "maxItems": 20,
+        "description": "근거로 쓴 정리 자료 항목의 id"
+       },
+       "photo": {
+        "type": "object",
+        "description": "담당자가 사진 칸에 넣은 사진. area 는 직원이 눌러서 찾을 곳 [왼쪽, 위, 너비, 높이] %",
+        "additionalProperties": false,
+        "required": [
+         "key",
+         "what"
+        ],
+        "properties": {
+         "key": {
+          "type": "string",
+          "pattern": "^photo_[0-9]+$"
+         },
+         "what": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "담당자용 사진 설명. 직원에게 말로 보이지 않는다"
+         },
+         "area": {
+          "type": "array",
+          "items": {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 100
+          },
+          "minItems": 4,
+          "maxItems": 4
+         },
+         "ask": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "직원이 사진에서 찾을 때 듣는 말. 없으면 앱이 이름표로 만든다"
+         }
+        }
+       }
+      }
+     }
+    },
+    "good": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "image",
+      "title",
+      "text"
+     ],
+     "properties": {
+      "image": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40,
+       "description": "art_catalog.json의 images 키"
+      },
+      "title": {
+       "type": "string",
+       "minLength": 2,
+       "maxLength": 60
+      },
+      "text": {
+       "type": "string",
+       "minLength": 10,
+       "maxLength": 400
+      }
+     },
+     "description": "모두 맞혔을 때의 장면"
+    }
+   }
+  },
+  "find": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "play",
+    "when",
+    "place",
+    "scene",
+    "order",
+    "question",
+    "items",
+    "good"
+   ],
+   "description": "잘못된 곳 찾기. wrong이 참인 것을 모두 고르면 맞는다",
+   "properties": {
+    "play": {
+     "const": "find"
+    },
+    "when": {
+     "type": "string",
+     "minLength": 2,
+     "maxLength": 40
+    },
+    "place": {
+     "type": "string",
+     "minLength": 2,
+     "maxLength": 40
+    },
+    "scene": {
+     "type": "string",
+     "description": "art_catalog.json의 scenes 키"
+    },
+    "order": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "speaker",
+      "line"
+     ],
+     "properties": {
+      "speaker": {
+       "type": "string",
+       "enum": [
+        "park",
+        "minsu",
+        "lee",
+        "vet",
+        "stock",
+        "rookie",
+        "narration"
+       ],
+       "description": "park 봉 반장, minsu 남 대리, lee 표 검사원, vet 맹 기사, stock 구보람 씨(창고), rookie 주인공, narration 해설"
+      },
+      "line": {
+       "type": "string",
+       "minLength": 2,
+       "maxLength": 120
+      }
+     }
+    },
+    "labels": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 24
+     },
+     "description": "그림의 빈 표지판에 얹는 글. 키는 그 scene의 labels에 있는 이름"
+    },
+    "question": {
+     "type": "string",
+     "minLength": 4,
+     "maxLength": 90
+    },
+    "items": {
+     "type": "array",
+     "minItems": 3,
+     "maxItems": 6,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "text",
+       "source_section",
+       "spot",
+       "name",
+       "wrong"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,23}$"
+       },
+       "text": {
+        "type": "string",
+        "minLength": 2,
+        "maxLength": 120,
+        "description": "할 일이나 눈앞의 상황 한 줄"
+       },
+       "spot": {
+        "type": "string",
+        "minLength": 0,
+        "maxLength": 24,
+        "description": "그림 속 자리. 비우면 물건 위에 띄우지 않고 글자 카드로 보여 준다"
+       },
+       "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 14,
+        "description": "그림 위 이름표"
+       },
+       "wrong": {
+        "type": "boolean",
+        "description": "매뉴얼에 어긋나는 상황이면 참"
+       },
+       "harm": {
+        "type": "string",
+        "maxLength": 300,
+        "description": "이러면 무슨 일이 생기나요? 매뉴얼에 적힌 결과나 담당자가 적은 결과. 비우면 매뉴얼 문장만 보여 준다"
+       },
+       "source_section": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "description": "근거가 적힌 매뉴얼 절. 입력 sections의 키와 정확히 같아야 한다."
+       },
+       "facts": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "pattern": "^F[0-9]{1,6}$"
+        },
+        "maxItems": 20,
+        "description": "근거로 쓴 정리 자료 항목의 id"
+       },
+       "photo": {
+        "type": "object",
+        "description": "담당자가 사진 칸에 넣은 사진. area 는 직원이 눌러서 찾을 곳 [왼쪽, 위, 너비, 높이] %",
+        "additionalProperties": false,
+        "required": [
+         "key",
+         "what"
+        ],
+        "properties": {
+         "key": {
+          "type": "string",
+          "pattern": "^photo_[0-9]+$"
+         },
+         "what": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "담당자용 사진 설명. 직원에게 말로 보이지 않는다"
+         },
+         "area": {
+          "type": "array",
+          "items": {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 100
+          },
+          "minItems": 4,
+          "maxItems": 4
+         },
+         "ask": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "직원이 사진에서 찾을 때 듣는 말. 없으면 앱이 이름표로 만든다"
+         }
+        }
+       }
+      }
+     }
+    },
+    "good": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "image",
+      "title",
+      "text"
+     ],
+     "properties": {
+      "image": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40,
+       "description": "art_catalog.json의 images 키"
+      },
+      "title": {
+       "type": "string",
+       "minLength": 2,
+       "maxLength": 60
+      },
+      "text": {
+       "type": "string",
+       "minLength": 10,
+       "maxLength": 400
+      }
+     },
+     "description": "모두 맞혔을 때의 장면"
+    }
+   }
+  }
+ }
+}
