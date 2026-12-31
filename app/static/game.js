@@ -345,40 +345,51 @@ const svgIcon = d => { const e = document.createElementNS("http://www.w3.org/200
 const home = safely(async function () {
   BASE = "home"; drop(outside); address("/"); sessionStorage.removeItem("quiz");
   const [w, posts] = await Promise.all([api("GET", "/api/world"), api("GET", "/api/posts").catch(() => [])]);
-  const done = w.episodes.filter(e => e.status === "done").length, next = w.episodes.find(e => e.status !== "done");
-  const left = w.episodes.length - done, films = w.films.length + w.lounge.length; let filter = "all", all = false;
+  const quizzes = [...w.quizzes].sort((a, b) => a.done - b.done);
+  const courses = [
+    ...w.episodes.map(e => ({...e, kind: "게임", detail: e.place, open: () => episode(e.id)})),
+    ...quizzes.map(q => ({...q, kind: "퀴즈", status: q.done ? "done" : "new", detail: `${q.count}문제`, open: () => quiz(q.id)}))
+  ].sort((a, b) => (a.status === "done") - (b.status === "done"));
+  const next = courses.find(c => c.status !== "done"), done = courses.filter(c => c.status === "done").length;
+  const films = w.films.length + w.lounge.length; let filter = "all", all = false;
   const grid = h(".course-list");
   const drawCourses = () => {
-    const L = w.episodes.filter(e => filter === "all" || (filter === "todo" ? e.status !== "done" : e.status === "done")).sort((a, b) => (a.status === "done") - (b.status === "done")), short = !all && L.length > 7 ? 6 : L.length;
-    grid.replaceChildren(...(L.length ? L.slice(0, short).map(e => h("button.course" + (e === next ? ".next" : ""), {type: "button", onclick: () => episode(e.id)},
-      h("span.course-pic", {style: {backgroundImage: `url(${ART(e.scene)})`}}),
-      h("b", {}, e.title), h("small", {}, e.place), h("span.st.s-" + e.status, {}, STATUS[e.status][0], e.total > 1 && e.status !== "done" && ` ${e.cleared || 0}/${e.total}`)))
-      : [h("p.none", {}, filter === "done" ? "끝낸 교육이 없습니다." : w.episodes.length ? "남은 교육이 없습니다." : "열린 교육이 없습니다.")]), ...(short < L.length ? [h("button.link.rest", {type: "button", onclick: () => { all = true; drawCourses(); }}, `${L.length - short}개 더 보기`)] : []));
+    const list = courses.filter(c => filter === "all" || (c.status === "done") === (filter === "done"));
+    const visible = all ? list : list.slice(0, 6);
+    grid.replaceChildren(...(list.length ? visible.map(c => h("button.course" + (c === next ? ".next" : ""), {type: "button", onclick: c.open},
+      c.scene ? h("span.course-pic", {style: {backgroundImage: `url(${ART(c.scene)})`}}) : h("span.course-pic.quiz-pic", {}, svgIcon("M5 5h14v14H5zM8 12l3 3 5-6")),
+      h("span.course-kind", {}, c.kind), h("b", {}, c.title), h("small", {}, c.detail),
+      h("span.st.s-" + c.status, {}, STATUS[c.status][0], c.total > 1 && c.status !== "done" && ` ${c.cleared || 0}/${c.total}`)))
+      : [h("p.none", {}, filter === "done" ? "끝낸 교육이 없습니다." : courses.length ? "남은 교육이 없습니다." : "열린 교육이 없습니다.")]),
+      ...(visible.length < list.length ? [h("button.link.rest", {type: "button", onclick: () => { all = true; drawCourses(); grid.querySelectorAll(".course")[visible.length]?.focus(); }}, `${list.length - visible.length}개 더 보기`)] : []));
   };
-  const chips = h(".chips", {role: "group", "aria-label": "교육 골라 보기"}, [["all", "전체", w.episodes.length], ["todo", "남은 교육", left], ["done", "완료", done]].map(([k, t, n]) => h("button" + (k === filter ? ".on" : ""), {type: "button", "aria-pressed": String(k === filter),
+  const chips = h(".chips", {role: "group", "aria-label": "교육 골라 보기"}, [["all", "전체", courses.length], ["todo", "남은 교육", courses.length - done], ["done", "완료", done]].map(([k, t, n]) => h("button" + (k === filter ? ".on" : ""), {type: "button", "aria-pressed": String(k === filter),
     onclick: e => { filter = k; chips.querySelectorAll("button").forEach(b => { b.classList.toggle("on", b === e.currentTarget); b.setAttribute("aria-pressed", String(b === e.currentTarget)); }); drawCourses(); }}, `${t} ${n}`)));
   drawCourses();
-  const quizzes = [...w.quizzes].sort((a, b) => a.done - b.done);
   const books = () => library(w.quizzes), count = n => n ? h("em", {}, n) : "";
-  const nav = h("nav.dash-nav", {"aria-label": "메뉴"}, [["회사로 출근", goCompany], ["매뉴얼", books], ["게시판", () => board(), w.new_replies], ["개정 소식", mailbox, w.unread], ["쪽지", notes, w.mail], ["휴게실 영상", () => cinema(w.films, w.lounge)], ["내 캐릭터", () => customize(home)]]
+  const nav = h("nav.dash-nav", {"aria-label": "메뉴"}, [["현장 둘러보기", goCompany], ["매뉴얼", books], ["게시판", () => board(), w.new_replies], ["개정 소식", mailbox, w.unread], ["쪽지", notes, w.mail], ["휴게실 영상", () => cinema(w.films, w.lounge)], ["내 캐릭터", () => customize(home)]]
     .map(([t, go, n]) => h("button", {type: "button", onclick: go, ...(go === mailbox && {"data-news": "manual"}), ...(go === notes && {"data-news": "mail"})}, t, count(n))));
   const word = h("input", {type: "search", "aria-label": "매뉴얼 검색", placeholder: "궁금한 작업을 검색해 보세요", autocomplete: "off", maxlength: "200"});
   const rows = L => h("ul.recent", {}, L.map(p => h("li", {}, h("button", {type: "button", onclick: () => board({open: p.id})}, h("span", {}, p.title, p.replies > 0 && h("i.re", {}, `[${p.replies}]`)), h("small", {}, when(p.at))))));
   const notices = posts.filter(p => p.category === "notice").slice(0, 6), talk = posts.filter(p => p.category !== "notice").slice(0, 6), more = go => h("button.more-link", {type: "button", onclick: go}, "더보기");
   const mine = (t, n, go) => h("button", {type: "button", onclick: go, ...(go === mailbox && {"data-news": "manual"}), ...(go === notes && {"data-news": "mail"})}, t, h("em", {}, n || 0));
-  show(h("main.dash", {}, h("header.dash-top", {}, h("a.logo.own." + ME.brand.font, {href: "/"}, ...logo(ME.brand)),
+  const completed = () => {
+    const control = chips.querySelector("button:last-child");
+    control?.click();
+    control?.focus();
+  };
+  show(h("main.dash", {}, h("a.dash-skip", {href: "#training"}, "교육으로 건너뛰기"), h("header.dash-top", {}, h("a.logo.own." + ME.brand.font, {href: "/"}, ...logo(ME.brand)),
       h("form.find", {role: "search", onsubmit: e => { e.preventDefault(); library(w.quizzes, word.value.trim()); }}, word, h("button", {"aria-label": "검색"}, svgIcon("M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM15.5 15.5L21 21"))), h(".end", {}, aidButton())),
     h(".dash-gnb", {}, h("div", {}, nav, ME.staff && h("a", {href: "/studio"}, "운영실"))),
     h(".dash-body", {}, h(".dash-main", {},
-      h("section.banner" + (light(ME.brand.banner.back) ? ".lit" : ""), {style: {background: ME.brand.banner.back}}, h("div", {}, h("small", {}, ME.brand.banner.label || (next ? (next.status === "new" ? "새로 열린 교육" : "하던 교육") : "안전 교육")), h("h1", {}, ME.brand.banner.title || (next ? next.title : w.episodes.length ? "열린 교육을 모두 마쳤습니다" : "지금 열린 교육이 없습니다")), next && h("p", {}, ME.brand.banner.title ? `${next.title}, ${next.place}` : next.place),
-        next && h("button", {type: "button", onclick: () => episode(next.id)}, STATUS[next.status][1])), h("i", {"aria-hidden": "true", style: {backgroundImage: `url(${ME.brand.banner.home ? `/brand/home?v=${ME.brand.banner.home}` : ART("team")})`, backgroundPosition: `50% ${ME.brand.banner.home_at}%`}})),
-      h("section", {}, h(".dash-head", {}, h("h2", {}, "교육"), w.episodes.length > 0 && chips), grid,
+      h("section.banner" + (light(ME.brand.banner.back) ? ".lit" : ""), {style: {background: ME.brand.banner.back}}, h("div", {}, h("small", {}, ME.brand.banner.label || (next ? (next.status === "new" ? "새로 열린 교육" : "하던 교육") : "안전 교육")), h("h1", {}, ME.brand.banner.title || (next ? next.title : courses.length ? "열린 교육을 모두 마쳤습니다" : "지금 열린 교육이 없습니다")), next && h("p", {}, ME.brand.banner.title ? `${next.title} · ${next.kind} · ${next.detail}` : `${next.kind} · ${next.detail}`),
+        next && h("button", {type: "button", onclick: next.open}, next.status === "new" ? `${next.kind} 시작하기` : STATUS[next.status][1])), h("i", {"aria-hidden": "true", style: {backgroundImage: `url(${ME.brand.banner.home ? `/brand/home?v=${ME.brand.banner.home}` : ART("team")})`, backgroundPosition: `50% ${ME.brand.banner.home_at}%`}})),
+      h("section", {id: "training", tabindex: "-1"}, h(".dash-head", {}, h("h2", {}, "교육"), courses.length > 0 && chips), grid,
         w.closed.length > 0 && h("p.note", {}, w.closed.map(c => `‘${c.title}’`).join(", ") + " 교육은 내용이 바뀌어 다시 확인하고 있습니다.")),
       h(".two", {}, h("section", {}, h(".dash-head", {}, h("h2", {}, "공지사항"), more(() => board({category: "notice"}))), notices.length ? rows(notices) : h("p.none", {}, "등록된 공지가 없습니다.")),
         h("section", {}, h(".dash-head", {}, h("h2", {}, "게시판"), more(() => board())), talk.length ? rows(talk) : h("p.none", {}, "아직 글이 없습니다.")))),
       h("aside.dash-side", {}, h("section.my", {}, h(".id", {}, myFace("img"), h("div", {}, h("b", {}, ME.name), h("small", {}, ME.department)), h("form", {method: "post", action: "/logout"}, h("button", {}, "퇴근"))),
-          h(".counts", {}, mine("개정 소식", w.unread, mailbox), h("div", {"data-news": "chat"}, "새 대화", h("em", {}, w.chat || 0)), mine("내 글 답글", w.new_replies, () => board({mine: "wrote"})), mine("끝낸 교육", `${done}/${w.episodes.length}`, () => chips.querySelectorAll("button")[2]?.click())), h("button.btn.main", {type: "button", onclick: goCompany}, "회사로 출근")),
-        h("section", {}, h(".dash-head", {}, h("h2", {}, "퀴즈"), quizzes.length > 5 && more(books)), quizzes.length ? h("ol.qz", {}, quizzes.slice(0, 5).map(q => h("li", {}, h("button", {type: "button", onclick: () => quiz(q.id)}, q.title), h("small", {}, q.done ? "풀었음" : `${q.count}문제`)))) : h("p.none", {}, "열린 퀴즈가 없습니다.")),
+          h(".counts", {}, mine("개정 소식", w.unread, mailbox), h("div", {"data-news": "chat"}, "새 대화", h("em", {}, w.chat || 0)), mine("내 글 답글", w.new_replies, () => board({mine: "wrote"})), mine("끝낸 교육", `${done}/${courses.length}`, completed))),
         films > 0 && h("section", {}, h(".dash-head", {}, h("h2", {}, "휴게실 영상"), more(() => cinema(w.films, w.lounge))), h("ul.qz", {}, [...w.lounge, ...w.films].slice(0, 4).map(v => h("li", {}, h("button", {type: "button", onclick: () => cinema(w.films, w.lounge)}, v.title))))))),
     h("footer.dash-foot", {}, h("div", {}, h("b", {}, ME.brand.name), ME.brand.slogan && h("span", {}, ME.brand.slogan), h("span", {}, "화면의 ‘완료’는 안전 교육 이수 증빙이 아닙니다.")))));
 });
@@ -699,7 +710,7 @@ const episode = safely(async function (id, to) {      // to: 표지판이나 목
   }
   /* 틀렸을 때 벌어지는 일. 매뉴얼이나 담당자가 적은 것이 있을 때만 보인다 */
   const harm = o => o.harm && h(".harm", {}, h("b", {}, "잘못했을 때"), h("p", {}, o.harm), h("small", {}, o.harm_from === "manual" ? "매뉴얼에 적힌 결과" : "담당자가 적은 결과"));
-  const onward = () => { const last = S.r === N - 1; return btn(last ? "마무리" : "다음 현장으로", () => { if (last) { S.step = "end"; VIEWS.end(); } else moveMenu(S.r + 1); }, "main"); };
+  const onward = () => { const last = S.r === N - 1; return btn(last ? "마무리" : "다음 현장으로", () => { if (last) { S.step = "end"; VIEWS.end(); } else toRound(S.r + 1); }, "main"); };
   /* 게임 안에서 현장 옮기기: 이 교육의 다른 현장, 다른 교육, 퀴즈가 길 양옆에 선다. goal 은 이번에 갈 차례인 현장 */
   const toRound = i => { S.r = i; stay(); go("field"); };
   const moveMenu = safely(async goal => {
@@ -942,7 +953,7 @@ const episode = safely(async function (id, to) {      // to: 표지판이나 목
         h(".stack", {}, h("p", {}, `${all ? `찾은 단서 ${found}/${all}개. ` : ""}${pushes ? `단서로 막은 재촉 ${held}/${pushes}개. ` : ""}점수는 본인만 볼 수 있습니다.`),
           data.quizzes.map((q, i) => btn(`확인 문제 ${q.count}개 풀기`, () => quiz(q.id), i ? "" : "main")),
           data.next && btn(`다음 이야기: ${data.next.title}`, () => episode(data.next.id), data.quizzes.length ? "" : "main"),
-          btn(PREVIEW ? "편집 화면으로" : "현장으로 돌아가기", home, data.quizzes.length || data.next ? "small" : "main"),
+          btn(PREVIEW ? "편집 화면으로" : BASE === "company" ? "현장으로 돌아가기" : "교육 목록으로 돌아가기", home, data.quizzes.length || data.next ? "small" : "main"),
           !PREVIEW && h("div", {}, h("button.link", {type: "button", onclick: () => board({ask: true, manual_id: data.manual_id, context: E.title})}, "막힌 점 물어보기")))),
         h("details", {}, h("summary", {}, "매뉴얼에서 온 규칙"), h(".stack", {}, L.rules.map(r => h("blockquote", {}, timed([r], L.when), h("cite", {}, `${E.source.manual_title} v${E.source.version}, ${r.source_section}`)))))));
     }
@@ -994,7 +1005,7 @@ const quiz = safely(async function (id, given) {
     const q = Q.questions[n]; keep(n, done);
     if (!q) return frame(h("section.scene", {}, h(".boss.small", {}, pic(`say_${who}_ok`)), h("h2", {}, "문제를 다 풀었습니다"),
       h(".score", {}, h("b", {}, String(right)), h("span", {}, `/ ${total}`), h("small", {}, "처음에 맞힌 문제")), h("p.lead", {}, "점수는 본인만 볼 수 있습니다."),
-      Q.summary && h("blockquote.lines", {}, whenIt(Q.summary.when), timed(Q.summary.lines), h("cite", {}, Q.title)), h(".row", {}, btn(PREVIEW ? "편집 화면으로" : "회사로 돌아가기", home, "main"), btn("처음부터 다시 풀기", () => { right = 0; ask(0); }))));
+      Q.summary && h("blockquote.lines", {}, whenIt(Q.summary.when), timed(Q.summary.lines), h("cite", {}, Q.title)), h(".row", {}, btn(PREVIEW ? "편집 화면으로" : BASE === "company" ? "현장으로 돌아가기" : "교육 목록으로 돌아가기", home, "main"), btn("처음부터 다시 풀기", () => { right = 0; ask(0); }))));
     const out = h("div", {"aria-live": "polite"}), pose = pic("say_" + who); let tried = done, busy = false;
     const place = shuffled(q.choices), opts = place.map((i, k) => btn([h("i.key", {"aria-hidden": "true"}, "ABCDEFGH"[k]), h("span", {}, q.times[i]?.length ? [h("small", {}, `적용 상황: ${q.times[i].join(", ")}`), q.choices[i]] : q.choices[i])], safely(async () => {
       if (busy) return; busy = true; let a;
