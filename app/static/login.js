@@ -14,7 +14,7 @@ function box(title, ...kids) {
   document.body.append(d); d.showModal();
   return [d, new Promise(done => d.addEventListener("close", () => { d.remove(); done(d.returnValue || null); }))];
 }
-const other = () => box("다른 계정으로 바뀌었습니다", el("p", {}, "이 브라우저에서 다른 계정이 로그인했습니다. 이 화면에 쓰던 내용은 저장할 수 없으니 필요한 글은 복사해 두고 새로 고쳐 주세요."),
+const other = () => box("다른 계정으로 바뀌었습니다", el("p", {}, "이 브라우저에서 다른 계정이 로그인했습니다. 이 화면에 쓰던 내용은 저장할 수 없으니 필요한 글은 복사해 두고 새로 수정하세요."),
   el("div", {}, el("button", {type: "button", class: "btn main", onclick: () => location.reload()}, "새로 고치기")))[1];
 function signIn(id) {
   const name = el("input", {id: "again-login", type: "text", autocomplete: "username", autocapitalize: "none", required: true}), word = el("input", {id: "again-password", type: "password", autocomplete: "current-password", required: true});
@@ -26,7 +26,7 @@ function signIn(id) {
     e.preventDefault(); e.stopPropagation(); go.disabled = true; why.hidden = true;
     const r = await fetch("/api/login", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({login: name.value, password: word.value})}).catch(() => null);
     const a = r ? await r.json().catch(() => ({})) : {}; go.disabled = false;
-    if (!r?.ok) { why.textContent = a.error || "서버에 연결하지 못했습니다. 잠시 뒤 다시 해 주세요."; why.hidden = false; word.value = ""; return word.focus(); }
+    if (!r?.ok) { why.textContent = a.error || "서버에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요."; why.hidden = false; word.value = ""; return word.focus(); }
     if (a.must_change) return location.assign("/password");
     if (a.id !== id) { d.close(); return other(); }
     d.close(a.csrf);

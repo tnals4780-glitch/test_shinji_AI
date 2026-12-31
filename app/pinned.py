@@ -105,7 +105,7 @@ class Pinned:
 
     def name(self):
         if not self.record:
-            return "원본 폴더로 실행 중"
+            return "개발용"
         state = "확인 중" if self._thread and self._thread.is_alive() else f"다름: {', '.join(self.wrong)}" if self.wrong else "확인됨"
         return f"앱 {self.record['app'][:12]}, 로컬 AI {self.record['engine']}, 모델 {', '.join(f'{n} ({s[:12]})' for n, s in self.record['models'].items())}, {self.record['at']}에 고정, {state}"
 

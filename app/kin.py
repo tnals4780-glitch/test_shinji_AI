@@ -131,11 +131,15 @@ def find(passages, question, blocks):
     [{"index", "lines": [줄], "words": [물건], "ban", "close", "act"}] act: 할 일까지 같은가, close: 찾은 일과 할 일까지 같은 하지 말라는 글. 차례만 바꾼다"""
     out, seen = [], {(b["index"], s["sentence"]) for b in blocks for s in b["lines"]}
     asked_does, question = _does(question), _bare(question)
-    for book in dict.fromkeys([passages[b["index"]]["manual_id"] for b in blocks] or [p["manual_id"] for p in passages]):      # 찾은 절이 없으면 책장 전체에서 그 이름이 나오는 곳을 알린다
+    books = list(dict.fromkeys([passages[b["index"]]["manual_id"] for b in blocks] or [p["manual_id"] for p in passages]))      # 찾은 절이 없으면 책장 전체에서 그 이름이 나오는 곳을 알린다
+    asks = {m: _asked(question, passages, [i for i, p in enumerate(passages) if p["manual_id"] == m]) for m in books}
+    for book in books:
+        if not asks[book] and any(asks.values()):      # 물은 물건이 없는 매뉴얼. ‘확인’ 같은 말만 겹쳐 딸려 온 것이라, 배전반을 물었는데 화물차 금지 사항이 맨 위에 오게 된다
+            continue
         own = [i for i, p in enumerate(passages) if p["manual_id"] == book]
         tables = {i: _table(passages, i) for i in own}
         found = [s["sentence"] for b in blocks if b["index"] in tables for s in b["lines"] if s["mark"]]
-        ask = _asked(question, passages, own)
+        ask = asks[book]
         have = [t for s in found for t in things(s)]
         does = asked_does.union(*(_does(s) for s in found))
         first = ask or have

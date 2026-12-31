@@ -1,4 +1,4 @@
-"""로컬 AI에게 정리와 초안을 맡긴다. 실패하면 이유를 남기고 매뉴얼 원문만 채운 양식을 연다. 가짜 초안으로 대신하지 않는다."""
+"""AI에게 정리와 초안을 맡긴다. 실패하면 이유를 남기고 매뉴얼 원문만 채운 양식을 연다. 가짜 초안으로 대신하지 않는다."""
 import inspect
 import re
 import secrets
@@ -27,7 +27,7 @@ def _why(e, log, what):
     if type(e).__name__ == "GenerationUnavailable" or isinstance(e, Problem):
         return str(getattr(e, "message", e))[:300]
     if isinstance(e, ImportError):
-        return "로컬 AI가 설치되어 있지 않습니다."
+        return "AI가 설치되어 있지 않습니다."
     trace(log, f"{what} 실패", e)
     return f"예상하지 못한 문제입니다 ({type(e).__name__})."
 
@@ -103,7 +103,7 @@ class Drafting:
             hand = {(f["source_section"], f["sentence"], f["text"]) for f in items if f.get("own")}
             items = [f | {"own": True} if (f["source_section"], f["sentence"], f["text"]) in hand else f for f in F.tidy(items, sections, pages, [*known, *info["facts"]])]
         except Exception as e:
-            problem = "로컬 AI가 정리하지 못했습니다. 이유: " + _why(e, self.log, "정리")
+            problem = "AI가 정리하지 못했습니다. 이유: " + _why(e, self.log, "정리")
         def keep(db):
             if items is None:
                 db.execute("UPDATE manual_versions SET facts_state = CASE WHEN facts = '[]' THEN 'none' ELSE 'draft' END, facts_problem = %s WHERE id = %s AND facts_state = 'running' AND facts_no = %s",
@@ -126,7 +126,7 @@ class Drafting:
         make = getattr(self.engine, f"make_{kind}")
         takes = inspect.signature(make).parameters
         if play != "talk" and "play" not in takes:
-            raise Problem(409, f"지금 설치된 로컬 AI는 「{C.PLAYS[play]}」 초안을 쓰지 못합니다. 매뉴얼 문장만 넣은 양식에 직접 써 주세요.")
+            raise Problem(409, f"지금 설치된 AI는 「{C.PLAYS[play]}」 초안을 쓰지 못합니다. 매뉴얼 문장만 넣은 양식에 직접 입력하세요.")
         made = make(info["title"], facts, source=source, photos=album, progress=say, use_model=use_model, **({"play": play} if play != "talk" else {}), **({"sections": body} if "sections" in takes else {}),
                     **({"around": around} if "around" in takes else {}), **({"always": body.always} if "always" in takes else {}))
         if kind == "quiz":
@@ -169,11 +169,11 @@ class Drafting:
 
     def make(self, user_id, version_id, kind, use_model=True, play="talk"):
         if kind not in C.KINDS or play not in C.PLAYS or kind != "game" and play != "talk":
-            raise Problem(400, "만들 것을 골라 주세요.")
+            raise Problem(400, "만들 것을 선택하세요.")
         with self.database.tx() as db:
             info = C.version_info(db, version_id)
         if info["facts_state"] != "confirmed":
-            raise Problem(409, "정리 자료를 먼저 확정해 주세요.")
+            raise Problem(409, "정리 자료를 먼저 확정하세요.")
         content, unsourced, slots, extra = self._by_hand(kind, info, play)
         with self.database.tx() as db:
             cid = C.new_course(db, user_id, version_id, kind, "local_ai" if use_model else "manual", "generating" if use_model else "draft",
@@ -191,13 +191,13 @@ class Drafting:
                 raise Problem(409, "초안일 때만 다시 만들 수 있습니다.")
             info = C.version_info(db, row["version_id"])
             if info["facts_state"] != "confirmed" or info["version"] != info["latest_version"]:
-                raise Problem(409, "최신 개정본의 정리 자료를 먼저 확정해 주세요.")
+                raise Problem(409, "최신 개정본의 정리 자료를 먼저 확정하세요.")
             old = info2 = None
             first = C.course(db, row["replaces"]) if row["replaces"] else None
             if first and (first["state"] == "held" or first["state"] == "published" and first["version"] != first["latest_version"]):
                 old, info2 = C.held(db, row["replaces"])
             db.execute("UPDATE courses SET state = 'generating', edit_no = edit_no + 1, problem = '', progress = '' WHERE id = %s", (course_id,))
-            C.event(db, course_id, user_id, "다시 만들기", "로컬 AI", row["content"])
+            C.event(db, course_id, user_id, "다시 만들기", "AI", row["content"])
         self._spawn(self._work, course_id, row["edit_no"] + 1, info, self._renewal(old, info2) if old else
                     self._whole(row["kind"], info, (row["content"].get("rounds") or [{}])[0].get("play") or "talk"))
 
@@ -215,7 +215,7 @@ class Drafting:
             info, kind = C.version_info(db, row["version_id"]), row["kind"]
             fact = next((f for f in C.left_out(row, C.get_sections(db, info["id"])) if fact_id and f["id"] == fact_id), None)
             if not fact or info["facts_state"] != "confirmed":
-                raise Problem(409, "이미 넣었거나 정리 자료에서 빠진 규칙입니다. 새로 고쳐 확인해 주세요.")
+                raise Problem(409, "이미 넣었거나 정리 자료에서 빠진 규칙입니다. 새로 고쳐 확인하세요.")
             name, most = C.ROOM[kind]
             if len(row["content"][name]) >= most:
                 raise Problem(409, f"{C.KINDS[kind]}에는 {C.LABEL[name]}을 {most}개까지만 넣을 수 있습니다. 하나를 빼거나 퀴즈로 따로 만들어 주세요.")
@@ -227,7 +227,7 @@ class Drafting:
             try:
                 made = self._call(kind, info, [fact], say)
             except Exception as e:
-                made, why = self._by_hand(kind, info | {"facts": [fact]}), "규칙을 넣을 자리는 더했지만 로컬 AI가 글을 쓰지 못했습니다. 빈칸을 직접 채워 주세요. 쓰던 글은 그대로 있습니다. 이유: " + _why(e, self.log, "규칙 더하기")
+                made, why = self._by_hand(kind, info | {"facts": [fact]}), "규칙을 넣을 자리는 더했지만 AI가 글을 쓰지 못했습니다. 빈칸을 직접 채워 주세요. 쓰던 글은 그대로 있습니다. 이유: " + _why(e, self.log, "규칙 더하기")
             content, fields = C.append(kind, row["content"], row["fields"], fact, *made[:3], made[3].get("cells"))
             return content, fields | {"why": (row["fields"].get("why") or {}) | made[3].get("why", {}), "born": [*(row["fields"].get("born") or []), *made[3].get("born", [])], "quoted": bool(row["fields"].get("quoted") and made[3].get("quoted"))}, why
         self._spawn(self._work, course_id, row["edit_no"] + 1, info, work)
@@ -245,7 +245,7 @@ class Drafting:
         with self.database.tx() as db:
             old, info = C.held(db, course_id)
             if info["facts_state"] != "confirmed":
-                raise Problem(409, "새 개정본의 정리 자료를 먼저 확정해 주세요.")
+                raise Problem(409, "새 개정본의 정리 자료를 먼저 확정하세요.")
             content, changed, slots, focus, made = C.renew(old, info["facts"])
             use_model = use_model and bool(focus)
             cells = B.clock(B.renew(old, content, info["facts"]), info["facts"], C.get_sections(db, info["id"]))
@@ -286,7 +286,7 @@ class Drafting:
                 content, fields, problem = work(say)
             content = C.stamp(content, info)
         except Exception as e:
-            content, problem = None, "로컬 AI가 초안을 만들지 못했습니다. ‘다시 하기’를 누르거나 아래 양식에 직접 써 주세요. 이유: " + _why(e, self.log, "초안 생성")
+            content, problem = None, "AI가 초안을 만들지 못했습니다. ‘다시 하기’를 누르거나 아래 양식에 직접 입력하세요. 이유: " + _why(e, self.log, "초안 생성")
 
         def keep(db):
             row = db.execute("SELECT content FROM courses WHERE id = %s AND state = 'generating' AND edit_no = %s FOR UPDATE", (cid, turn)).fetchone()
@@ -298,12 +298,12 @@ class Drafting:
             else:
                 db.execute("""UPDATE courses SET state = 'draft', origin = CASE WHEN %s <> '' THEN origin ELSE 'local_ai' END, content = %s, fields = (fields || %s) - 'adding', problem = %s, progress = '', edit_no = edit_no + 1
                     WHERE id = %s""", (problem, Jsonb(content), Jsonb(fields), problem, cid))
-                C.event(db, cid, None, "초안 생성", "매뉴얼 문장을 정해진 틀에 넣음. AI가 쓴 글 없음" if fields.get("quoted") else "로컬 AI 출력", content)
+                C.event(db, cid, None, "초안 생성", "매뉴얼 문장을 정해진 틀에 넣음. AI가 쓴 글 없음" if fields.get("quoted") else "AI 출력", content)
         self.database.patiently(keep)
 
     def recover(self):
         """앱이 꺼져 멈춘 작업을 정리한다."""
-        stopped = "만들던 중 앱이 꺼졌습니다. ‘다시 하기’를 누르거나 직접 써 주세요."
+        stopped = "만들던 중 앱이 꺼졌습니다. ‘다시 하기’를 누르거나 직접 입력하세요."
         with self.database.pool.connection() as db:         # 직원에게 열기 전에 한다
             for c in db.execute("""UPDATE courses SET state = 'draft', edit_no = edit_no + 1, fields = fields - 'adding',
                     origin = CASE WHEN fields ? 'adding' THEN origin ELSE 'manual' END, problem = CASE WHEN fields ? 'adding' THEN '규칙을 더하던 중 앱이 꺼졌습니다. 쓰던 글은 그대로 있습니다.' ELSE %s END

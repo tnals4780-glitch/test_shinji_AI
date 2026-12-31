@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import psycopg
+from psycopg.types.json import Jsonb
 import waitress
 import waitress.channel
 import waitress.parser
@@ -24,18 +25,25 @@ from werkzeug.exceptions import HTTPException
 
 from episode_format import CATALOG
 
-from . import accounts, community, content, extract, facts, kin, photos, trim, video, whens, word, wrongs
+from . import accounts, brand, chat, community, content, extract, facts, kin, lounge, messages, photos, trim, video, whens, word, wrongs
 from .config import LOOPBACK, PROFILES, Config
 from .db import Database, Problem, one, trace
 from .drafting import Drafting
 from .guard import Guard
 from .pinned import Pinned
 
-EDIT, REVIEW, ADMIN = ("author",), ("reviewer",), ("admin",)
-STAFF = EDIT + REVIEW + ADMIN
+EDIT, REVIEW, ADMIN = ("author", "admin"), ("reviewer", "admin"), ("admin",)      # 운영자는 만들기와 검수를 모두 한다. 다만 자기가 만들거나 제출한 것은 다른 사람이 승인한다(schema.sql 의 courses CHECK)
+STAFF = ("author", "reviewer", "admin")
 STATES, KINDS = content.STATES, content.KINDS
+# 운영실 첫 화면의 「먼저 할 일」. %s 가 참이면 검수자 쪽(검수할 것), 거짓이면 작성자 쪽(고칠 것)
+WAITING = """SELECT c.id, c.kind, c.state, c.problem, c.content, c.content->>'title' AS name, v.title, v.version, d.state AS clip,
+                    (SELECT l.id FROM manual_versions l WHERE l.manual_id = m.id AND l.version = m.latest_version) AS latest_id
+                FROM courses c JOIN manual_versions v ON v.id = c.version_id JOIN manuals m ON m.id = v.manual_id LEFT JOIN videos d ON d.course_id = c.id
+                WHERE CASE WHEN %s THEN c.state = 'review' OR c.state = 'published' AND d.state = 'review' ELSE c.state = 'draft' OR c.state = 'published' AND d.state = 'failed'
+                    OR c.state = 'held' AND NOT EXISTS (SELECT 1 FROM courses n WHERE n.replaces = c.id AND n.state IN ('generating','draft','review')) END
+                ORDER BY c.id"""
 SMALL, LARGE = 4_000_000, 200_000_000                  # 보통 요청, 파일을 올리는 요청
-UPLOADS = re.compile(r"/api/studio/(extract|manuals/\d+/photos)|/studio/manuals/(new|\d+/revise)|/studio/versions/\d+/photos")
+UPLOADS = re.compile(r"/api/studio/(extract|manuals/\d+/photos)|/studio/manuals/(new|\d+/revise)|/studio/versions/\d+/photos|/studio/lounge(/\d+)?")
 COOKIES = "academy", "__Host-academy"
 
 
@@ -43,7 +51,7 @@ def plain(value):
     """저장할 수 없는 글자(NUL, 짝이 없는 대용 문자)가 섞인 요청은 받지 않는다."""
     if isinstance(value, str):
         if "\x00" in value or re.search(r"[\ud800-\udfff]", value):
-            raise Problem(400, "저장할 수 없는 글자가 섞여 있습니다. 글을 지우고 직접 다시 적어 주세요.")
+            raise Problem(400, "저장할 수 없는 글자가 섞여 있습니다. 글을 지우고 직접 다시 입력하세요.")
     elif isinstance(value, dict):
         for k, v in value.items():
             plain(k)
@@ -102,7 +110,7 @@ def create_app(config, database, engine=None):
             raise Problem(400, f"이 주소로는 열 수 없습니다. http://127.0.0.1:{config.port} 으로 접속하거나 운영자에게 사내 주소를 물어보세요.")
         if config.https and not request.is_secure:
             raise Problem(400, "HTTPS 주소로 접속하세요.")
-        if request.endpoint in ("static", "artwork"):
+        if request.endpoint in ("static", "artwork", "brand_css", "brand_image", "gate_image"):      # 로그인 화면에도 쓰는 것
             return
         if request.method not in ("GET", "HEAD"):
             origin = request.headers.get("Origin")
@@ -112,16 +120,16 @@ def create_app(config, database, engine=None):
         g.user = accounts.session_user(database, request.cookies.get(cookie), config.idle_minutes, using="X-Quiet" not in request.headers)
         if g.user and g.user["role"] == "admin":
             operators[g.user["token_hash"]] = time.monotonic()
-        if g.user and g.user["role"] == "author":
+        if g.user and g.user["role"] in EDIT:
             if len(app.uploaders) > 1000:
                 app.uploaders.clear()
             app.uploaders[g.user["token_hash"]] = (time.monotonic(), g.user["id"])
-        if request.endpoint in ("extract_file", "add_photos", "add_photo", "new_manual", "revise") and g.user and g.user["role"] == "author":
+        if request.endpoint in ("extract_file", "add_photos", "add_photo", "new_manual", "revise", "lounge_add", "lounge_change", "set_banner") and g.user and g.user["role"] in EDIT:
             request.max_content_length = LARGE
-        open_pages = ("login", "log_in", "log_in_here", "log_out")
+        open_pages = ("login", "log_in", "log_in_here", "log_out", "signup", "send_signup")
         if g.user is None and request.endpoint not in open_pages:
             if request.path.startswith("/api/"):
-                raise Problem(401, "로그인이 끝났습니다. 다시 로그인하면 이어서 할 수 있습니다.")
+                raise Problem(401, "로그인이 만료되었습니다. 다시 로그인하세요.")
             if request.method == "GET" and not request.path.startswith("/media/"):
                 return redirect(url_for("login"))
             raise Problem(401, "로그인이 필요합니다.")
@@ -147,7 +155,9 @@ def create_app(config, database, engine=None):
         r.headers["Referrer-Policy"] = "same-origin"
         if config.https:
             r.headers["Strict-Transport-Security"] = "max-age=31536000"
-        if request.endpoint not in ("static", "artwork"):
+        if request.endpoint in ("brand_css", "brand_image", "gate_image", "home_image") and r.status_code == 200:      # 주소에 번호가 붙어 바뀌면 새로 받는다
+            r.headers["Cache-Control"] = "private, max-age=604800"
+        elif request.endpoint not in ("static", "artwork"):
             r.headers["Cache-Control"] = "no-store"
         elif request.path.endswith((".js", ".css")):
             r.headers["Cache-Control"] = "no-cache"
@@ -178,8 +188,8 @@ def create_app(config, database, engine=None):
         reading = request.method in ("GET", "HEAD")
         text = "저장소가 잠시 멈췄습니다. 이미 저장한 내용은 그대로 있습니다. " + (
             "잠시 뒤 다시 열어 주세요." if request.path.startswith("/api/") and reading else
-            "이 화면은 몇 초마다 스스로 다시 열어 봅니다. 5분이 지나도 그대로면 운영자에게 알려 주세요." if reading else
-            "방금 한 일은 저장되지 않았을 수 있습니다. 쓰던 화면을 닫지 말고 잠시 뒤 다시 해 주세요.")
+            "자동으로 다시 연결합니다. 5분이 지나도 열리지 않으면 운영자에게 문의하세요." if reading else
+            "방금 한 일은 저장되지 않았을 수 있습니다. 쓰던 화면을 닫지 말고 잠시 뒤 다시 시도하세요.")
         r = app.make_response(fail(503, text, title="잠시 뒤 다시 열어 주세요", steps=steps))
         r.headers["Retry-After"] = "5"
         if reading and not request.path.startswith(("/api/", "/media/")):
@@ -189,12 +199,12 @@ def create_app(config, database, engine=None):
     @app.errorhandler(psycopg.DataError)
     def bad_value(e):
         app.logger.warning("저장할 수 없는 값: %s", type(e).__name__)
-        return fail(400, "저장할 수 없는 글자나 숫자가 섞여 있습니다. 고친 뒤 다시 해 주세요.")
+        return fail(400, "저장할 수 없는 글자나 숫자가 섞여 있습니다. 고친 뒤 다시 시도하세요.")
 
     @app.errorhandler(Exception)
     def unexpected(e):
         trace(app.logger, f"처리하지 못한 오류 ({request.endpoint})", e)
-        return fail(500, "서버에서 문제가 생겨 방금 한 일은 저장되지 않았습니다. 새로 고친 뒤 다시 하고, 계속되면 운영자에게 알려 주세요.")
+        return fail(500, "오류가 발생해 저장되지 않았습니다. 새로고침 후 다시 시도하고, 계속되면 운영자에게 문의하세요.")
 
     def shut_uploads(uid):
         """이 사람의 로그인을 끝냈다. 옛 쿠키로 큰 요청을 보내지 못하게 한다."""
@@ -220,7 +230,30 @@ def create_app(config, database, engine=None):
 
     @app.context_processor
     def common():
-        return {"user": g.get("user"), "ROLES": accounts.ROLES, "STATES": STATES, "state_name": content.state_name, "KINDS": KINDS, "PLAYS": content.PLAYS, "pin": app.pin.name, "FACT_KINDS": facts.KINDS, "AID": community.HELP, "EDGES": word.EDGES.lstrip("# ")}
+        return {"user": g.get("user"), "brand": brand.look(database), "brand_stamp": brand.stamp(brand.look(database)), "ROLES": accounts.ROLES, "STATES": STATES, "state_name": content.state_name, "KINDS": KINDS, "PLAYS": content.PLAYS, "pin": app.pin.name, "FACT_KINDS": facts.KINDS, "AID": community.HELP, "EDGES": word.EDGES.lstrip("# ")}
+
+    @app.get("/brand.css")
+    def brand_css():
+        return Response(brand.css(brand.look(database)), mimetype="text/css")
+
+    @app.get("/brand/image")
+    def brand_image():
+        with database.tx() as db:
+            data = brand.picture(db)
+        return Response(data, mimetype="image/webp") if data else abort(404)
+
+    def banner_picture(which):
+        with database.tx() as db:
+            data = brand.picture(db, "banner_" + which)
+        return Response(data, mimetype="image/webp") if data else abort(404)
+
+    @app.get("/brand/gate")
+    def gate_image():
+        return banner_picture("gate")
+
+    @app.get("/brand/home")
+    def home_image():
+        return banner_picture("home")
 
     @app.get("/art/<key>")
     def artwork(key):
@@ -247,8 +280,26 @@ def create_app(config, database, engine=None):
         try:
             token, user = enter(request.form.get("login", ""), request.form.get("password", ""))
         except Problem as e:
+            if e.status == 401:                         # 승인을 기다리는 신청이면 그렇게 알린다
+                with database.tx() as db:
+                    if accounts.signup_waiting(db, request.form.get("login", "")):
+                        e = Problem(403, "가입 신청이 아직 승인되지 않았습니다. 운영자가 승인하면 신청할 때 정한 비밀번호로 로그인할 수 있습니다.")
             return render_template("login.html", error=e.message, login=request.form.get("login", "")[:40]), e.status
         return keep_token(redirect("/" if user["role"] == "employee" else url_for("studio")), token)     # 만드는 사람과 검수자는 일하는 화면부터
+
+    @app.get("/signup")
+    def signup():
+        return redirect("/") if g.user else render_template("signup.html", error="", form={})
+
+    @app.post("/signup")
+    def send_signup():
+        f = request.form
+        try:
+            with database.tx() as db:
+                accounts.request_signup(db, f.get("login"), f.get("name"), f.get("department"), f.get("password"), f.get("again"), f.get("note"), request.remote_addr or "")
+        except Problem as e:
+            return render_template("signup.html", error=e.message, form={k: f.get(k, "")[:200] for k in ("login", "name", "department", "note")}), e.status
+        return render_template("signup.html", done=True, form={"login": f.get("login", "").strip().lower()[:40]})
 
     @app.post("/api/login")
     def log_in_here():
@@ -289,24 +340,33 @@ def create_app(config, database, engine=None):
     def me():
         with database.tx() as db:
             days = community.retention_days(db)
-        return jsonify(id=g.user["id"], name=g.user["name"], shown=accounts.shown(g.user["name"], g.user["twin"]), department=g.user["department"], character=g.user["character"], csrf=g.user["csrf"],
-                       staff=g.user["role"] != "employee", noticed=g.user["board_notice_at"] is not None, retention_days=days, help=community.HELP,
+        return jsonify(brand=brand.look(database), id=g.user["id"], name=g.user["name"], shown=accounts.shown(g.user["name"], g.user["twin"]), department=g.user["department"], character=g.user["character"], csrf=g.user["csrf"],
+                       avatar=g.user["avatar"], staff=g.user["role"] != "employee", admin=g.user["role"] == "admin", noticed=g.user["board_notice_at"] is not None, retention_days=days, help=community.HELP,
                        report_reasons=community.REASONS, scenes=CATALOG["scenes"], shared=CATALOG["shared"], people=CATALOG["people"])
 
     @app.post("/api/character")
     def character():
         who = body().get("character")
         if who not in accounts.CHARACTERS:
-            raise Problem(400, "캐릭터를 골라 주세요.")
+            raise Problem(400, "캐릭터를 선택하세요.")
         with database.tx() as db:       # 실명 공개 안내는 캐릭터를 고르는 첫 화면에 함께 나온다
             db.execute("UPDATE users SET character = %s, board_notice_at = coalesce(board_notice_at, now()) WHERE id = %s", (who, g.user["id"]))
         return jsonify(ok=True)
+
+    @app.post("/api/avatar")
+    def avatar():
+        a = accounts.check_avatar(body().get("avatar"))
+        with database.tx() as db:       # 실명 공개 안내는 꾸미기 화면에 함께 나온다. 옛 캐릭터 칸은 이야기 속 「나」로 둔다
+            db.execute("UPDATE users SET avatar = %s, character = coalesce(character, 'rookie'), board_notice_at = coalesce(board_notice_at, now()) WHERE id = %s",
+                       (Jsonb(a), g.user["id"]))
+        return jsonify(ok=True, avatar=a)
 
     @app.get("/api/world")
     def world():
         with database.tx() as db:
             letters = content.letters(db, g.user)
-            return jsonify(**content.world(db, g.user), unread=sum(not x["read"] for x in letters),
+            lounge_list = [{"id": r["id"], "title": r["title"], "about": r["about"]} for r in lounge.listing(db)]
+            return jsonify(**content.world(db, g.user), lounge=lounge_list, unread=sum(not x["read"] for x in letters), chat=chat.news(db, g.user)["count"], mail=messages.waiting(db, g.user)["count"],
                            new_replies=community.new_replies(db, g.user), notes=community.list_posts(db, g.user, limit=5))
 
     @app.get("/api/episodes/<int:cid>")
@@ -352,7 +412,7 @@ def create_app(config, database, engine=None):
     def search():
         question = " ".join(str(body().get("question") or "").split())
         if not 2 <= len(question) <= 200:
-            raise Problem(400, "찾는 내용을 2자에서 200자까지 적어 주세요.")
+            raise Problem(400, "찾는 내용을 2자에서 200자까지 입력하세요.")
         with database.tx() as db:       # 부서와 현행 판은 찾기 전에 거른다
             seen = content.in_view(db, g.user)      # 본문보다 먼저 읽는다. 그사이 바뀌면 답을 줄 때 다르다고 나온다
             passages, contact = content.passages(db, g.user), community.contact(db)
@@ -388,6 +448,90 @@ def create_app(config, database, engine=None):
         with database.tx() as db:
             return jsonify(content.letters(db, g.user))
 
+    @app.get("/api/news")
+    def news():
+        with database.tx() as db:
+            return jsonify(manuals=content.news(db, g.user), mail=messages.waiting(db, g.user), chat=chat.news(db, g.user))
+
+    @app.get("/api/messages")
+    def my_messages():
+        with database.tx() as db:
+            return jsonify(messages.mine(db, g.user))
+
+    @app.post("/api/messages")
+    def write_message():
+        with database.tx() as db:
+            messages.reply(db, g.user, body().get("body"))
+            return jsonify(messages.mine(db, g.user))
+
+    @app.post("/api/messages/<int:upto>/read")
+    def read_messages(upto):
+        with database.tx() as db:
+            messages.read(db, g.user["id"], min(upto, 2 ** 62), office=False)
+        return jsonify(ok=True)
+
+    # ---- 채팅 ----
+    @app.get("/api/chat")
+    def chat_home():
+        with database.tx() as db:
+            return jsonify(chat.home(db, g.user))
+
+    @app.get("/api/chat/people")
+    def chat_people():
+        with database.tx() as db:
+            return jsonify(chat.people(db, g.user))
+
+    @app.post("/api/chat/desk")
+    def chat_desk():
+        with database.tx() as db:
+            return jsonify(id=chat.desk(db, g.user))
+
+    @app.post("/api/chat/direct")
+    def chat_direct():
+        with database.tx() as db:
+            return jsonify(id=chat.direct(db, g.user, body().get("id")))
+
+    @app.post("/api/chat/rooms")
+    def chat_create():
+        d = body()
+        with database.tx() as db:
+            return jsonify(id=chat.create(db, g.user, d.get("name"), d.get("people"))), 201
+
+    @app.get("/api/chat/rooms/<int:rid>")
+    def chat_view(rid):
+        with database.tx() as db:
+            return jsonify(chat.view(db, g.user, rid, request.args.get("after", 0, int), request.args.get("before", 0, int)))
+
+    @app.patch("/api/chat/rooms/<int:rid>")
+    def chat_change(rid):
+        d = body()
+        with database.tx() as db:
+            chat.change(db, g.user, rid, d.get("name"))
+        return jsonify(ok=True)
+
+    @app.post("/api/chat/rooms/<int:rid>/<any(invite,leave,close,read,kick,host,say):what>")
+    def chat_do(rid, what):
+        d = body()
+        n = d.get("id") if type(d.get("id")) is int and 0 <= d["id"] < 2 ** 62 else 0
+        with database.tx() as db:
+            if what == "say":
+                return jsonify(id=chat.say(db, g.user, rid, d.get("body")))
+            {"invite": lambda: chat.invite(db, g.user, rid, d.get("people")), "leave": lambda: chat.leave(db, g.user, rid), "close": lambda: chat.close(db, g.user, rid),
+             "read": lambda: chat.read(db, g.user, rid, n), "kick": lambda: chat.kick(db, g.user, rid, n), "host": lambda: chat.host(db, g.user, rid, n)}[what]()
+        return jsonify(ok=True)
+
+    @app.delete("/api/chat/messages/<int:mid>")
+    def chat_erase(mid):
+        with database.tx() as db:
+            chat.erase(db, g.user, mid)
+        return jsonify(ok=True)
+
+    @app.post("/api/chat/messages/<int:mid>/report")
+    def chat_report(mid):
+        with database.tx() as db:
+            chat.report(db, g.user, mid, body().get("reason"))
+        return jsonify(ok=True)
+
     @app.post("/api/letters/<int:vid>/read")
     def read_letter(vid):
         with database.tx() as db:
@@ -407,11 +551,36 @@ def create_app(config, database, engine=None):
             content.live_course(db, g.user, cid, "video")
             return send_video(one(db, "SELECT file FROM videos WHERE course_id = %s AND state = 'published'", (cid,)), kind)
 
+    @app.get("/media/lounge/<int:vid>")
+    def lounge_media(vid):
+        with database.tx() as db:
+            row = one(db, "SELECT file, mime, hidden FROM lounge_videos WHERE id = %s", (vid,), "영상이 없습니다.")
+        if row["hidden"] and g.user["role"] != "admin":
+            raise Problem(404, "영상이 없습니다.")
+        path = config.work / "lounge" / row["file"]
+        if not path.is_file():
+            raise Problem(404, "영상 파일이 없습니다.")
+        return send_file(path, mimetype=row["mime"], conditional=True)
+
     # ---- 게시판 -----------------------------------------------------------
     @app.get("/api/posts")
     def posts():
         with database.tx() as db:
-            return jsonify(community.list_posts(db, g.user, request.args.get("manual", type=int), before=request.args.get("before", type=int), since=request.args.get("since", type=int)))
+            a = request.args
+            return jsonify(community.list_posts(db, g.user, a.get("manual", type=int), before=a.get("before", type=int), since=a.get("since", type=int),
+                                                category=a.get("category") or None, q=a.get("q") or None, mine=a.get("mine") or None, sort=a.get("sort") or "new"))
+
+    @app.get("/api/posts/notices")
+    def notices():
+        with database.tx() as db:
+            return jsonify(community.notices(db, g.user))
+
+    @app.get("/api/board")
+    def board_info():
+        """게시판 화면이 처음 묻는 것: 말머리, 내 역할, 공지."""
+        with database.tx() as db:
+            return jsonify(categories=community.CATEGORIES, can_notice=g.user["role"] == "admin", pictures=community.PICTURES,
+                           notices=community.notices(db, g.user), new_replies=community.new_replies(db, g.user))
 
     @app.post("/api/posts")
     def ask():
@@ -420,7 +589,30 @@ def create_app(config, database, engine=None):
         if mid is not None and type(mid) is not int:
             raise Problem(400, "매뉴얼 번호가 올바르지 않습니다.")
         with database.tx() as db:
-            return jsonify(id=community.ask(db, g.user, d.get("title"), d.get("body"), mid, d.get("context") or "")), 201
+            return jsonify(id=community.ask(db, g.user, d.get("title"), d.get("body"), mid, d.get("context") or "", d.get("category"), d.get("images"))), 201
+
+    @app.patch("/api/posts/<int:pid>")
+    def edit_post(pid):
+        d = body()
+        with database.tx() as db:
+            community.edit(db, g.user, pid, d.get("title"), d.get("body"), d.get("category"), d.get("images"))
+        return jsonify(ok=True)
+
+    @app.post("/api/posts/<int:pid>/like")
+    def like_post(pid):
+        with database.tx() as db:
+            return jsonify(community.like(db, g.user, pid))
+
+    @app.post("/api/post-images")
+    def upload_post_image():
+        with database.tx() as db:
+            return jsonify(id=community.upload_picture(db, g.user, body().get("data"))), 201
+
+    @app.get("/api/post-images/<int:iid>")
+    def post_image(iid):
+        with database.tx() as db:
+            data = community.picture(db, g.user, iid)
+        return Response(data, mimetype="image/webp", headers={"Cache-Control": "private, max-age=600"})
 
     @app.get("/api/posts/<int:pid>")
     def thread(pid):
@@ -438,6 +630,14 @@ def create_app(config, database, engine=None):
             community.delete(db, g.user, pid)
         return jsonify(ok=True)
 
+    @app.post("/api/posts/<int:pid>/hide")
+    def hide_post(pid):
+        """운영자가 직원 게시판 화면에서 글을 가린다."""
+        need(*ADMIN)
+        with database.tx() as db:
+            community.moderate(db, g.user["id"], pid, "hide", "게시판 화면에서 운영자가 가림")
+        return jsonify(ok=True)
+
     @app.post("/api/posts/<int:pid>/report")
     def report(pid):
         with database.tx() as db:
@@ -449,20 +649,26 @@ def create_app(config, database, engine=None):
     def studio():
         need(*STAFF)
         if g.user["role"] == "admin":
-            return redirect(url_for("people"))
+            return redirect(url_for("admin_home"))
+        return workbench()
+
+    @app.get("/studio/content")
+    def admin_content():
+        """운영자의 매뉴얼·퀴즈 만들기 화면. 작성자와 같은 화면이다."""
+        need(*ADMIN)
+        return workbench()
+
+    def workbench():
         with database.tx() as db:
             rows = db.execute("""SELECT m.*, v.title, v.id AS version_id, v.created_at AS revised_at, v.facts_state,
                     (SELECT json_agg(json_build_object('id', c.id, 'state', c.state, 'kind', c.kind, 'title', c.content->>'title',
                         'clip', (SELECT d.state FROM videos d WHERE d.course_id = c.id)) ORDER BY c.id)
                      FROM courses c JOIN manual_versions cv ON cv.id = c.version_id WHERE cv.manual_id = m.id AND c.state <> 'retired') AS courses
                 FROM manuals m JOIN manual_versions v ON v.manual_id = m.id AND v.version = m.latest_version ORDER BY v.created_at DESC""").fetchall()
-            waiting = db.execute("""SELECT c.id, c.kind, c.state, c.problem, c.content, c.content->>'title' AS name, v.title, v.version, d.state AS clip,
-                    (SELECT l.id FROM manual_versions l WHERE l.manual_id = m.id AND l.version = m.latest_version) AS latest_id
-                FROM courses c JOIN manual_versions v ON v.id = c.version_id JOIN manuals m ON m.id = v.manual_id LEFT JOIN videos d ON d.course_id = c.id
-                WHERE CASE WHEN %s THEN c.state = 'review' OR c.state = 'published' AND d.state = 'review' ELSE c.state = 'draft' OR c.state = 'published' AND d.state = 'failed'
-                    OR c.state = 'held' AND NOT EXISTS (SELECT 1 FROM courses n WHERE n.replaces = c.id AND n.state IN ('generating','draft','review')) END
-                ORDER BY c.id""", (g.user["role"] == "reviewer",)).fetchall()
-            if g.user["role"] == "reviewer":            # 새 판에서 앞뒤 글만 바뀌어, 보고 확인하면 그대로 이어 쓸 수 있는 콘텐츠
+            waiting = db.execute(WAITING, (g.user["role"] == "reviewer",)).fetchall()
+            if g.user["role"] == "admin":               # 운영자는 고칠 초안과 검수할 콘텐츠를 함께 본다
+                waiting += [r | {"review": True} for r in db.execute(WAITING, (True,)).fetchall() if r["id"] not in {w["id"] for w in waiting}]
+            if g.user["role"] in REVIEW:            # 새 판에서 앞뒤 글만 바뀌어, 보고 확인하면 그대로 이어 쓸 수 있는 콘텐츠
                 for x in db.execute("""SELECT c.id, l.id AS latest_id FROM courses c JOIN manual_versions v ON v.id = c.version_id JOIN manuals m ON m.id = v.manual_id
                         JOIN manual_versions l ON l.manual_id = m.id AND l.version = m.latest_version
                         WHERE l.facts_state = 'confirmed' AND (c.state = 'held' OR c.state = 'published' AND v.id <> l.id) ORDER BY c.id""").fetchall():
@@ -485,7 +691,7 @@ def create_app(config, database, engine=None):
         need(*EDIT)
         file = request.files.get("file")
         if not file or not file.filename:
-            raise Problem(400, "파일을 골라 주세요.")
+            raise Problem(400, "파일을 선택하세요.")
         text, notes, asks, hidden, edges = got = extract.extract(file.filename, file.read())
         read_id = readings.add(g.user["id"], file.filename, got)
         sections, _ = content.split_manual(text)
@@ -574,7 +780,7 @@ def create_app(config, database, engine=None):
     # ---- 운영실: 정리 자료 ---------------------------------------------------
     @app.get("/studio/versions/<int:vid>/facts")
     def facts_page(vid):
-        need("author", "reviewer")
+        need(*STAFF)
         with database.tx() as db:
             info, sections = content.version_info(db, vid), content.get_sections(db, vid)
             prev = content.previous(db, info, filled=True)
@@ -583,7 +789,7 @@ def create_app(config, database, engine=None):
             told, was = info["emergency"], content.previous(db, info)
             guess = told if told is not None else [k for k in sections if k in ((was or {}).get("emergency") or []) or k in facts.aid(sections)]
             used = db.execute("SELECT 1 FROM courses WHERE version_id = %s AND state IN ('generating','review','published') LIMIT 1", (vid,)).fetchone()
-        editable = g.user["role"] == "author" and info["version"] == info["latest_version"] and info["facts_state"] in ("draft", "confirmed") \
+        editable = g.user["role"] in EDIT and info["version"] == info["latest_version"] and info["facts_state"] in ("draft", "confirmed") \
             and not (info["facts_state"] == "confirmed" and used)
         data = {"id": vid, "facts_no": info["facts_no"], "csrf": g.user["csrf"], "kinds": facts.KINDS, "sections": sections, "lines": {k: facts.listed(b) for k, b in sections.items()}, "items": info["facts"], "never": [f["sentence"] for f in info["facts"] if facts.barred(f, low)],
                 "problems": facts.problems(info["facts"], sections), "whens": sections.whens, "names": {k: whens.heads.name_of(k) if k != content.PREAMBLE and k != whens.book(sections) else "" for k in sections}, "cover": whens.cover(sections), "ask": whens.ask(info["facts"], sections), "editable": editable,
@@ -642,7 +848,7 @@ def create_app(config, database, engine=None):
 
     @app.get("/studio/versions/<int:vid>/photos")
     def photos_page(vid):
-        need("author", "reviewer")
+        need(*STAFF)
         with database.tx() as db:
             return photos_view(db, vid)
 
@@ -679,7 +885,7 @@ def create_app(config, database, engine=None):
     # ---- 운영실: 만들기 -----------------------------------------------------
     @app.get("/studio/versions/<int:vid>")
     def version(vid):
-        need("author", "reviewer")
+        need(*STAFF)
         with database.tx() as db:
             info, sections = content.version_info(db, vid), content.get_sections(db, vid)
             rows = db.execute("""SELECT c.*, v.version, v.facts, v.title AS manual_title, (SELECT d.state FROM videos d WHERE d.course_id = c.id) AS clip FROM courses c JOIN manual_versions v ON v.id = c.version_id
@@ -713,7 +919,7 @@ def create_app(config, database, engine=None):
 
     @app.get("/api/studio/versions/<int:vid>/state")
     def version_state(vid):
-        need("author", "reviewer")
+        need(*STAFF)
         with database.tx() as db:
             info = content.version_info(db, vid)
             making = db.execute("SELECT id, state, progress FROM courses WHERE version_id = %s ORDER BY id", (vid,)).fetchall()
@@ -724,7 +930,7 @@ def create_app(config, database, engine=None):
     def approve_version(vid):
         need(*REVIEW)
         if not request.form.get("source_ok"):
-            raise Problem(400, "바뀐 내용을 확인한 뒤 표시해 주세요.")
+            raise Problem(400, "바뀐 내용을 확인한 뒤 표시하세요.")
         with database.tx() as db:
             content.approve_version(db, g.user["id"], vid)
         return redirect(url_for("version", vid=vid))
@@ -737,7 +943,7 @@ def create_app(config, database, engine=None):
 
     @app.get("/studio/courses/<int:cid>")
     def show_course(cid):
-        need("author", "reviewer")
+        need(*STAFF)
         with database.tx() as db:
             row = content.course(db, cid)
             if content.misfit(row["content"], content.SHAPE[row["kind"]]) is not None:
@@ -756,12 +962,12 @@ def create_app(config, database, engine=None):
                  "lines": [(content.path_name(q), s, content.closeness(s, proof["text"], f"{p}/{q}" in row["fields"].get("unsourced", []))) for q, s in
                            content.walk({k: v for k, v in x.items() if k not in ("id", "source_section", "spot", "image", "effect")}) if s and not q.endswith(("image", "effect"))]}
                 for p, x in content.parts(row["kind"], row["content"])]
-        can_edit = g.user["role"] == "author" and row["state"] == "draft"
+        can_edit = g.user["role"] in EDIT and row["state"] == "draft"
         rules = content.left_out(row, sections) if row["state"] in ("draft", "review") else []
-        judge = content.judging(row, info["facts"], sections, g.user["id"]) | {"kind": row["kind"], "judge": can_edit or g.user["role"] == "reviewer" and row["state"] == "review", "csrf": g.user["csrf"], "id": cid}
+        judge = content.judging(row, info["facts"], sections, g.user["id"]) | {"kind": row["kind"], "judge": can_edit or g.user["role"] in REVIEW and row["state"] == "review", "csrf": g.user["csrf"], "id": cid}
         data = {"kind": row["kind"], "content": row["content"], "fields": {k: v for k, v in row["fields"].items() if k != "cells"}, "facts": list(cited.values()), "fact_kinds": facts.KINDS, "catalog": CATALOG, "places": content.places(row["manual_title"], "\n".join(sections.values())), "order": content.ORDER, "limits": content.limits(row["kind"]), "errors": spots(errors), "spare": trim.spare(row["kind"], row["content"]) if can_edit else {}, "origin": row["origin"],
                 "photos": album, "photo_kinds": photos.KINDS, "manual_id": row["manual_id"], "csrf": g.user["csrf"], "edit_no": row["edit_no"], "id": cid}
-        film = {"film": (now := video.film_of(row, clip)), "done": video.seen(row, clip, g.user["id"]), "at": showing.at(g.user["id"], cid, now)} if clip and clip["state"] == "review" and g.user["role"] == "reviewer" else None
+        film = {"film": (now := video.film_of(row, clip)), "done": video.seen(row, clip, g.user["id"]), "at": showing.at(g.user["id"], cid, now)} if clip and clip["state"] == "review" and g.user["role"] in REVIEW else None
         return render_template("course.html", film=film, c=row, info=info, sections=sections, whens=whens.changed(sections), kin=kin.beside(row["kind"], row["content"], info["facts"], sections, [t for g_ in judge["groups"] for d in g_["doubts"] for t in [d["text"], *d.get("notes", ())]]) if row["state"] == "review" else [], title=content.course_title(row), rows=rows, events=events, clip=clip, errors=errors, others=others, changes=moved, played=content.played(row, g.user["id"]),
                                sha=content.sha(row["content"]), can_edit=can_edit, data=data | judge if can_edit else judge if judge["groups"] or judge["pairs"] else {}, wrong=judge["wrongs"], rules=rules, full=len(row["content"][content.ROOM[row["kind"]][0]]) >= content.ROOM[row["kind"]][1], blank=content.BLANK,
                                numbers=content.number_notes(row["kind"], row["content"], sections, row["manual_title"]) if row["state"] in ("draft", "review") else [],
@@ -780,7 +986,7 @@ def create_app(config, database, engine=None):
     @app.get("/studio/courses/<int:cid>/photo-list")
     def photo_list(cid):
         """현장에 들고 갈 촬영 목록. 인쇄하거나 글 파일로 저장한다."""
-        need("author", "reviewer")
+        need(*STAFF)
         with database.tx() as db:
             row = content.course(db, cid)
         slots = [x | {"done": bool((content.piece(row["content"], x["path"]) or {}).get("photo"))} for x in row["fields"].get("photo_slots") or []]
@@ -811,14 +1017,14 @@ def create_app(config, database, engine=None):
 
     @app.post("/api/studio/courses/<int:cid>/checks")
     def check_wrong(cid):
-        need("author", "reviewer")
+        need(*STAFF)
         d = body()
         with database.tx() as db:
             return jsonify(content.check_wrong(db, g.user, cid, d.get("path"), d.get("key"), d.get("said"), d.get("ok") is True, d.get("fix") is True))
 
     @app.get("/api/studio/courses/<int:cid>/state")
     def course_state(cid):
-        need("author", "reviewer")
+        need(*STAFF)
         with database.tx() as db:
             clip = db.execute("SELECT state FROM videos WHERE course_id = %s", (cid,)).fetchone()
             row = content.course(db, cid)
@@ -855,14 +1061,14 @@ def create_app(config, database, engine=None):
                     content.reject(db, uid, cid, edit_no, f.get("reason", ""))
                 elif action == "publish":
                     if not (f.get("source_ok") and f.get("play_ok")):
-                        raise Problem(400, "근거를 맞춰 보고 끝까지 해 본 뒤 두 칸에 표시해 주세요.")
+                        raise Problem(400, "근거를 맞춰 보고 끝까지 해 본 뒤 두 칸에 표시하세요.")
                     content.publish(db, uid, cid, edit_no, f.get("sha", ""))
                     done = content.course(db, cid)
                 elif action == "unpublish":
                     content.unpublish(db, uid, cid, f.get("reason", ""))
                 else:
                     if not f.get("watched_ok"):
-                        raise Problem(400, "영상을 끝까지 보고 자막이 맞는지 확인한 뒤 표시해 주세요.")
+                        raise Problem(400, "영상을 끝까지 보고 자막이 맞는지 확인한 뒤 표시하세요.")
                     video.approve(db, uid, cid)
             if action == "publish" and done["kind"] == "video":     # 대본만 승인된 채 남지 않게 영상까지 이어서 만든다
                 video.request(database, config.work / "video", done["submitted_by"], cid)
@@ -874,12 +1080,12 @@ def create_app(config, database, engine=None):
         need(*EDIT)
         file = request.files.get("file")
         if not file:
-            raise Problem(400, "사진을 골라 주세요.")
+            raise Problem(400, "사진을 선택하세요.")
         with database.tx() as db:
             content.lock_manual(db, mid)        # 담당자가 이름과 쓸 곳을 정해 올린 사진이라 바로 쓸 수 있다
             name = request.form.get("name") or photos.tidy_name(file.filename or "")
             if name and photos.seen(name) < 2:
-                raise Problem(400, "사진 이름을 2자 이상 적어 주세요.")
+                raise Problem(400, "사진 이름을 2자 이상 입력하세요.")
             key = photos.add(db, config.work / "photos", mid, g.user["id"], file.read(), name, request.form.get("kind"), state="ok" if photos.seen(name) > 1 else "new")
         return jsonify(key=key, name=name), 201
 
@@ -887,7 +1093,7 @@ def create_app(config, database, engine=None):
     def photo(pid):
         with database.tx() as db:
             one(db, "SELECT 1 FROM photos WHERE id = %s AND state <> 'removed'", (pid,), "사진이 없습니다.")
-            if g.user["role"] not in ("author", "reviewer"):    # 직원에게는 공개된 콘텐츠에 쓰인 사진만. 영상은 사진을 이미 담고 있다
+            if g.user["role"] not in STAFF:    # 직원에게는 공개된 콘텐츠에 쓰인 사진만. 영상은 사진을 이미 담고 있다
                 one(db, f"SELECT 1 {content.LIVE} AND c.kind <> 'video' AND m.id = (SELECT manual_id FROM photos WHERE id = %(pid)s) AND c.content::text LIKE %(key)s LIMIT 1",
                     {"dept": g.user["department"], "pid": pid, "key": f'%"photo_{pid}"%'})
         path = config.work / "photos" / f"photo_{pid}.webp"
@@ -898,11 +1104,11 @@ def create_app(config, database, engine=None):
     # ---- 미리 해 보기: 작성자와 검수자만. 학습 기록은 남기지 않는다 ---------------
     @app.get("/studio/courses/<int:cid>/play")
     def preview(cid):
-        need("author", "reviewer")
+        need(*STAFF)
         return render_template("game.html", preview=cid)
 
     def draft_row(db, cid):
-        need("author", "reviewer")
+        need(*STAFF)
         row = content.course(db, cid)
 
         def filled(value):
@@ -914,7 +1120,7 @@ def create_app(config, database, engine=None):
         if row["kind"] == "video":
             raise Problem(400, "영상 대본은 공개한 뒤 영상으로 만들어 봅니다.")
         if row["kind"] == "game" and (errors := content.episode_errors(row["content"], None, photos.keys(db, row["manual_id"]))):
-            raise Problem(409, "아직 해 볼 수 없습니다. 편집 화면에서 고쳐 주세요. " + " / ".join(errors[:3]))
+            raise Problem(409, "아직 해 볼 수 없습니다. 편집 화면에서 수정하세요. " + " / ".join(errors[:3]))
         return row
 
     @app.get("/api/preview/<int:cid>")
@@ -937,7 +1143,7 @@ def create_app(config, database, engine=None):
             if what == "answer":
                 got = content.quiz_answer(db, g.user, row, d.get("index"), d.get("choice"), record=False)
                 content.tried(db, cid, g.user["id"], d["index"], row["seen"])
-                if g.user["role"] == "reviewer" and row["state"] == "review":       # 검수자는 풀면서 바로 확인한다
+                if g.user["role"] in REVIEW and row["state"] == "review":       # 검수자는 풀면서 바로 확인한다
                     now, path = content.answer_checks(db, content.course(db, cid), g.user["id"]), f"questions/{d['index']}"
                     group = next(x for x in now["groups"] if x["path"] == path)
                     got["check"] = group | {"items": [{k: x.get(k) for k in ("good", "text", "notes", "unless", "limits")} for x in now["wrongs"] if x["path"] in group["items"]]}
@@ -954,7 +1160,7 @@ def create_app(config, database, engine=None):
 
     @app.get("/studio/courses/<int:cid>/video.<any(webm,vtt):kind>")
     def preview_video(cid, kind):
-        need("author", "reviewer")
+        need(*STAFF)
         with database.tx() as db:
             row = one(db, """SELECT d.file FROM videos d JOIN courses c ON c.id = d.course_id
                 WHERE c.id = %s AND c.state <> 'retired'""", (cid,), "닫은 영상은 볼 수 없습니다.")
@@ -965,7 +1171,7 @@ def create_app(config, database, engine=None):
     @app.post("/api/studio/courses/<int:cid>/watch")
     def watch_video(cid):
         """검수자가 영상을 틀고 있다는 알림. 끝까지 이어서 본 것이 확인되면 기록한다."""
-        need("reviewer")
+        need(*REVIEW)
         d = body()
         if type(d.get("at")) not in (int, float) or not 0 <= d["at"] < 1e5:
             raise Problem(400, "요청을 읽지 못했습니다.")
@@ -973,24 +1179,63 @@ def create_app(config, database, engine=None):
             row = content.course(db, cid)
             vid = one(db, "SELECT * FROM videos WHERE course_id = %s AND state = 'review'", (cid,), "검수할 영상이 없습니다.")
             if d.get("film") != video.film_of(row, vid):
-                raise Problem(409, "영상이 다시 만들어졌습니다. 화면을 새로 고친 뒤 처음부터 봐 주세요.")
+                raise Problem(409, "영상이 다시 만들어졌습니다. 화면을 새로 고친 뒤 처음부터 확인하세요.")
             at, done, why = showing.tell(g.user["id"], cid, d["film"], d["at"], vid["seconds"])
             if done and not video.seen(row, vid, g.user["id"]):
                 video.watched(db, g.user["id"], cid, d["film"])
         return jsonify(at=at, done=done, why=why)
 
-    # ---- 운영실: 계정, 신고, 설정 ------------------------------------------
-    def people_page(created=None, error="", status=200):
+    # ---- 운영실: 운영자 대시보드 (계정, 가입 신청, 게시판, 설정, 기록) ----------------
+    TABS = {"home": "처리할 일", "people": "직원 계정", "mail": "쪽지", "chat": "채팅과 상담", "reads": "개정 확인 현황", "board": "게시판", "lounge": "휴게실 영상", "settings": "설정", "log": "운영 기록"}
+
+    def admin_page(tab="home", created=None, error="", status=200, draft=None):
+        tab = tab if tab in TABS else "home"
+        q = (request.args.get("q") or "").strip()[:40]
         with database.tx() as db:
-            users = db.execute(f"SELECT u.id, u.login, u.name, u.department, u.role, u.retired_at, {accounts.TWIN} FROM users u ORDER BY retired_at NULLS FIRST, department, name").fetchall()
-            contact = community.contact(db)
-            told = db.execute("SELECT e.at, u.name FROM admin_events e LEFT JOIN users u ON u.id = e.actor_id WHERE e.action = %s ORDER BY e.id DESC LIMIT 1", (community.CONTACT,)).fetchone()
-        return render_template("people.html", users=users, created=created, error=error, incidents=app.guard.recent() if app.guard else [], help=community.HELP, contact=contact, told=told), status
+            v = {"stats": community.stats(db), "signups": accounts.waiting_signups(db), "contact": community.contact(db),
+                 "queue": community.queue(db), "days": community.retention_days(db), "fresh": 0}
+            if tab in ("people",):
+                v["users"] = db.execute(f"""SELECT u.id, u.login, u.name, u.department, u.role, u.retired_at, {accounts.TWIN} FROM users u
+                    WHERE %(q)s = '' OR u.name ILIKE %(p)s OR u.department ILIKE %(p)s OR u.login ILIKE %(p)s
+                    ORDER BY retired_at NULLS FIRST, department, name""", {"q": q, "p": f"%{q}%"}).fetchall()
+            if tab == "mail":
+                uid = (draft or request.args).get("with", 0, int)
+                v["talk"] = messages.thread(db, uid) if uid else None
+                v["people"], v["threads"] = ([], []) if uid else (messages.people(db), messages.threads(db))
+            v["fresh"], v["reported"] = messages.office_waiting(db), chat.reported(db)
+            v["desks"] = chat.desks(db)
+            if tab == "chat":
+                v["hours"], v["totals"] = {k: chat.hours(db, k) | chat.state(db, k) for k in chat.KINDS}, chat.totals(db)
+                v["staff"] = db.execute("SELECT id, name, department, login FROM users WHERE retired_at IS NULL ORDER BY department, name, id").fetchall()
+                v["parts"] = sorted({p["department"] for p in v["staff"]} | {d for d in v["desks"] if d})
+            if tab == "reads":
+                v["reads"] = content.letter_status(db)
+            if tab == "board":
+                v["notices"] = community.recent_notices(db)
+                v["posts"] = community.all_posts(db, q)
+            if tab == "lounge":
+                v["lounge"] = lounge.listing(db, everyone=True)
+                v["films"] = db.execute("""SELECT c.id, c.content->>'title' AS title, v.title AS manual_title FROM courses c JOIN videos d ON d.course_id = c.id AND d.state = 'published'
+                    JOIN manual_versions v ON v.id = c.version_id WHERE c.state = 'published' AND c.kind = 'video' ORDER BY c.id DESC""").fetchall()
+            if tab == "settings":
+                v["told"] = db.execute("SELECT e.at, u.name FROM admin_events e LEFT JOIN users u ON u.id = e.actor_id WHERE e.action = %s ORDER BY e.id DESC LIMIT 1", (community.CONTACT,)).fetchone()
+            v["events"] = db.execute("SELECT e.*, u.name FROM admin_events e LEFT JOIN users u ON u.id = e.actor_id ORDER BY e.id DESC LIMIT %s",
+                                     (100 if tab == "log" else 6,)).fetchall()
+        return render_template("admin.html", FONTS=brand.FONTS, SHOWS=brand.SHOWS, tab=tab, tabs=TABS, q=q, draft=draft or {}, badges={"people": len(v["signups"]), "mail": v["fresh"], "chat": len(v["reported"]), "board": v["stats"]["reports"]}, created=created, error=error, help=community.HELP,
+                               incidents=app.guard.recent() if app.guard else [], **v), status
+
+    def back_to(tab, anchor=""):
+        return redirect(url_for("admin_home", tab=tab) + anchor)
+
+    @app.get("/studio/admin")
+    def admin_home():
+        need(*ADMIN)
+        return admin_page(request.args.get("tab", "home"))
 
     @app.get("/studio/people")
     def people():
         need(*ADMIN)
-        return people_page()
+        return back_to("people")
 
     @app.post("/studio/people")
     def add_person():
@@ -1001,15 +1246,54 @@ def create_app(config, database, engine=None):
                 uid, pw = accounts.create_user(db, g.user["id"], f.get("login", ""), f.get("name", ""), f.get("department", ""), f.get("role", ""))
                 made = one(db, f"SELECT u.name, {accounts.TWIN} FROM users u WHERE u.id = %s", (uid,))
         except Problem as e:
-            return people_page(error=e.message, status=e.status)
-        return people_page(created=(accounts.shown(made["name"], made["twin"]), pw, made["twin"]))
+            return admin_page("people", error=e.message, status=e.status)
+        return admin_page("people", created=(accounts.shown(made["name"], made["twin"]), pw, made["twin"]))
+
+    @app.post("/studio/signups/<int:sid>/<any(approve,reject):action>")
+    def decide_signup(sid, action):
+        need(*ADMIN)
+        with database.tx() as db:
+            accounts.decide_signup(db, g.user["id"], sid, action == "approve", request.form.get("role", "employee"))
+        return back_to(request.form.get("tab") if request.form.get("tab") in TABS else "people")
+
+    @app.post("/studio/brand")
+    def set_brand():
+        need(*ADMIN)
+        file = request.files.get("file")
+        try:
+            with database.tx() as db:
+                if request.form.get("action") == "reset":
+                    brand.reset(db, g.user)
+                else:
+                    brand.save(db, g.user, brand.look(database), request.form, file.read() if file else b"")
+        except Problem as e:
+            return admin_page("settings", error=e.message, status=e.status, draft=request.form)
+        finally:
+            brand.forget()
+        return back_to("settings", "#brand")
+
+    @app.post("/studio/banner")
+    def set_banner():
+        need(*ADMIN)
+        try:
+            files = {k: request.files[k].read(15_000_001) for k in ("home", "gate") if k in request.files}
+            with database.tx() as db:
+                if request.form.get("action") == "reset":
+                    brand.reset_banner(db, g.user)
+                else:
+                    brand.save_banner(db, g.user, brand.look(database)["banner"], request.form, files)
+        except Problem as e:
+            return admin_page("settings", error=e.message, status=e.status)
+        finally:
+            brand.forget()
+        return back_to("settings", "#banner")
 
     @app.post("/studio/contact")
     def set_contact():
         need(*ADMIN)
         with database.tx() as db:
             community.set_contact(db, g.user["id"], request.form.get("contact", ""))
-        return redirect(url_for("people") + "#contact")
+        return back_to("settings", "#contact")
 
     @app.get("/studio/aid-card")
     def aid_card():
@@ -1025,38 +1309,123 @@ def create_app(config, database, engine=None):
             created = accounts.retire(db, g.user["id"], uid) if action == "retire" else accounts.reset_password(db, g.user["id"], uid)
         shut_uploads(uid)
         if action == "retire":
-            return redirect(url_for("people"))
-        return people_page(created=created)
+            return back_to("people")
+        return admin_page("people", created=created)
 
     @app.get("/studio/community")
     def moderation():
         need(*ADMIN)
-        with database.tx() as db:
-            events = db.execute("SELECT e.*, u.name FROM admin_events e LEFT JOIN users u ON u.id = e.actor_id ORDER BY e.id DESC LIMIT 50").fetchall()
-            return render_template("community.html", queue=community.queue(db), events=events, days=community.retention_days(db))
+        return back_to("board")
 
     @app.post("/studio/community/<int:pid>")
     def moderate(pid):
         need(*ADMIN)
         with database.tx() as db:
             community.moderate(db, g.user["id"], pid, request.form.get("action"), request.form.get("note", ""))
-        return redirect(url_for("moderation"))
+        return back_to(request.form.get("tab") if request.form.get("tab") in TABS else "board")
+
+    @app.post("/studio/lounge")
+    def lounge_add():
+        need(*ADMIN)
+        with database.tx() as db:
+            lounge.add(db, config.work / "lounge", g.user["id"], request.form.get("title"), request.form.get("about"), request.files.get("file"))
+        return back_to("lounge")
+
+    @app.post("/studio/lounge/<int:vid>")
+    def lounge_change(vid):
+        need(*ADMIN)
+        with database.tx() as db:
+            gone = lounge.change(db, config.work / "lounge", g.user["id"], vid, request.form.get("action"), request.form, request.files.get("file"))
+        lounge.drop_file(config.work / "lounge", gone)
+        return back_to("lounge", f"#v{vid}" if request.form.get("action") != "delete" else "")
+
+    @app.post("/studio/chat/hours/<kind>")
+    def chat_hours(kind):
+        need(*ADMIN)
+        f = request.form
+        try:
+            with database.tx() as db:
+                chat.set_hours(db, g.user, kind, f.get("always") == "1", f.getlist("days"), f.get("from"), f.get("to"))
+        except Problem as e:
+            return admin_page("chat", error=e.message, status=e.status)
+        return back_to("chat")
+
+    @app.post("/studio/chat/desks")
+    def chat_desks():
+        need(*ADMIN)
+        f = request.form
+        try:
+            with database.tx() as db:
+                chat.set_desks(db, g.user, {d: int(p) if p.isdecimal() and len(p) < 18 else 0 for d, p in zip(f.getlist("part"), f.getlist("who"))})
+        except Problem as e:
+            return admin_page("chat", error=e.message, status=e.status)
+        return back_to("chat")
+
+    @app.post("/studio/chat/rooms/<int:rid>/close")
+    def chat_shut(rid):
+        need(*ADMIN)
+        with database.tx() as db:
+            chat.shut(db, g.user, rid)
+        return back_to("chat")
+
+    @app.post("/studio/chat/messages/<int:mid>/<any(delete,dismiss):action>")
+    def chat_judge(mid, action):
+        need(*ADMIN)
+        with database.tx() as db:
+            chat.judge(db, g.user, mid, action)
+        return back_to("chat")
+
+    @app.post("/studio/messages")
+    def send_message():
+        need(*ADMIN)
+        f = request.form
+        try:
+            with database.tx() as db:
+                n = messages.send(db, g.user, f.get("to"), f.get("body"))
+        except Problem as e:
+            return admin_page("mail", error=e.message, status=e.status, draft=f)
+        uid = f.get("with", 0, int)
+        return redirect(url_for("admin_home", tab="mail", **({"with": uid} if uid else {"sent": n})) + ("#last" if uid else ""))
+
+    @app.post("/studio/messages/<int:mid>/withdraw")
+    def withdraw_message(mid):
+        need(*ADMIN)
+        with database.tx() as db:
+            uid = messages.withdraw(db, g.user, mid)
+        return redirect(url_for("admin_home", tab="mail", **{"with": uid}) + "#last")
+
+    @app.post("/studio/notice")
+    def post_notice():
+        need(*ADMIN)
+        f = request.form
+        try:
+            with database.tx() as db:
+                pid = community.ask(db, g.user, f.get("title"), f.get("body"), category="notice")
+                accounts.admin_event(db, g.user["id"], "공지 올리기", f"{pid}번 글", (f.get("title") or "")[:80])
+        except Problem as e:
+            return admin_page("board", error=e.message, status=e.status)
+        return back_to("board")
 
     @app.post("/studio/community/retention")
     def retention():
         need(*ADMIN)
         with database.tx() as db:
             community.set_retention(db, g.user["id"], request.form.get("days", 0, int))
-            community.purge(db)
-        return redirect(url_for("moderation"))
+            _purge(db)
+        return back_to("settings")
 
     return app
+
+
+def _purge(db):
+    community.purge(db)
+    chat.purge(db)
 
 
 def _purge_forever(database, log):
     while True:
         try:
-            database.patiently(community.purge)
+            database.patiently(_purge)
         except Exception as e:
             trace(log, "보관 기간 정리 실패", e)
         time.sleep(3600)

@@ -34,6 +34,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\dev.ps1 stop
 | 기능 | 파일 |
 |---|---|
 | 화면과 그림 | `app/templates/`, `app/static/`의 CSS·JS, `app/static/art/`의 WebP·SVG |
+| 채팅(1:1, 단체방, 실시간 상담)과 쪽지 | `app/chat.py`, `app/messages.py` |
+| 로고, 홈 배너, 로그인 그림 | `app/brand.py` (운영실 → 설정에서 바꿈) |
+| 휴게실 영상 | `app/lounge.py` |
+| 기계실 3D 화면 | `app/static/room/` |
+| DB 형식 | `app/schema.sql`, 옛 DB를 올리는 절차는 `app/manage.py` |
 | 직원·작성자 동선과 승인 | `app/server.py`, `app/content.py`, `app/cells.py`, `app/approval.sql` |
 | 매뉴얼·로컬 AI | `app/extract.py`, `local_ai/`의 각 기능 모듈과 `roles.json` |
 | 게임 형식과 가상 예시 | `episode_format/`, `app/sample_extra.json`, `app/sample/` |

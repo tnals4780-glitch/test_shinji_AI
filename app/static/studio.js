@@ -13,18 +13,18 @@ async function call(method, url, body) {
   const form = body instanceof FormData;
   for (let again = false; ; again = true) {
     const r = await fetch(url, {method, headers: {"X-CSRF": token, ...(!form && {"Content-Type": "application/json"})}, body: form ? body : JSON.stringify(body)}).catch(() => null);
-    const a = r ? await r.json().catch(() => ({})) : {error: "서버에 연결하지 못했습니다. 저장되지 않았으니 이 화면을 닫지 말고 다시 해 주세요."};
+    const a = r ? await r.json().catch(() => ({})) : {error: "서버에 연결하지 못했습니다. 저장되지 않았으니 이 화면을 닫지 말고 다시 시도하세요."};
     if (r?.ok) return a;
     if (!again && (r?.status === 401 || a.code === "stale")) {
       const csrf = await recover(USER); if (csrf) { renew(csrf); continue; }
-      return {error: "로그인이 끝나 저장하지 않았습니다. 쓰던 내용은 이 화면에 그대로 있습니다. 다시 누르면 로그인 창이 나옵니다."};
+      return {error: "로그인이 만료되어 저장하지 못했습니다. 다시 누르면 로그인 창이 열립니다."};
     }
     return {error: a.error || (r.status === 413 ? "파일이 너무 큽니다." : "처리하지 못했습니다.")};
   }
 }
 /* 너무 큰 파일은 보내기 전에 알린다 */
 const heavy = (files, each) => { const big = [...files].find(f => f.size > each * 1e6), sum = [...files].reduce((n, f) => n + f.size, 0);
-  return big ? `‘${big.name}’ 파일이 ${each}MB를 넘습니다.` : sum > 190e6 ? "한 번에 올리는 파일이 모두 합해 190MB를 넘습니다. 나누어 올려 주세요." : ""; };
+  return big ? `‘${big.name}’ 파일이 ${each}MB를 넘습니다.` : sum > 190e6 ? "한 번에 올리는 파일이 모두 합해 190MB를 넘습니다. 나누어 등록하세요." : ""; };
 let dirty = false; const saved = $("saved");
 const mark = () => { dirty = true; if (saved) saved.textContent = "저장하지 않은 내용이 있습니다."; };
 addEventListener("beforeunload", e => { if (dirty) e.preventDefault(); });
@@ -38,7 +38,7 @@ document.addEventListener("submit", async e => {
   if (f.dataset.go) { delete f.dataset.go; return; }
   e.preventDefault(); e.stopImmediatePropagation(); if (f.dataset.busy) return; f.dataset.busy = 1;
   const large = heavy([...f.querySelectorAll("input[type=file]")].flatMap(i => [...i.files]), 50), r = !large && await fetch("/api/me").catch(() => null);
-  let ok = r?.ok, why = large || "저장소가 잠시 멈춰 보내지 않았습니다. 쓰던 내용은 이 화면에 그대로 있습니다. 닫지 말고 잠시 뒤 다시 눌러 주세요.";
+  let ok = r?.ok, why = large || "서버가 응답하지 않아 저장하지 못했습니다. 화면을 닫지 말고 잠시 후 다시 시도하세요.";
   if (r?.status === 403) ok = true;                                  // 임시 비밀번호를 바꾸는 화면
   else if (r?.ok || r?.status === 401) {
     const me = r.ok ? await r.json() : {}, csrf = me.id === USER ? me.csrf : f.action.endsWith("/logout") ? "x" : await recover(USER); ok = !!csrf;
@@ -139,7 +139,7 @@ if ($("drop")) {
         if (out) { if (top < 0) rows.push(head); rows.push(x.text); }
         else {
           const at = top < 0 ? -1 : rows.indexOf(x.text, top);
-          if (at < 0) return void (say.textContent = "본문에서 이 줄을 찾지 못했습니다. 아래 본문에서 직접 지워 주세요.");
+          if (at < 0) return void (say.textContent = "본문에서 이 줄을 찾지 못했습니다. 아래 본문에서 직접 삭제하세요.");
           rows.splice(at, 1); if (!rows.slice(top + 1).some(r => r.trim())) rows.splice(top);
         }
         t.value = rows.join("\n"); out = !out; b.textContent = out ? "본문에 넣기" : "본문에서 빼기"; say.textContent = out ? "본문에서 뺐습니다." : "본문 맨 끝에 넣었습니다."; }}, "본문에 넣기");
@@ -148,23 +148,23 @@ if ($("drop")) {
   const unseen = list => settle("hidden", list, `원본 화면에 보이지 않던 글 ${list.length}곳. 모두 읽어 주세요`, "여기에만 보이고 직원에게는 나가지 않습니다. 매뉴얼에 필요한 글만 넣으세요.",
     x => { const say = h("p.note", {role: "status"}), b = h("button.btn.small", {type: "button", onclick: () => {
       const t = $("text"), rows = t.value.split("\n"), at = x.after ? rows.findIndex(r => r.includes(x.after)) : -1;
-      rows.splice(at < 0 ? rows.length : at + 1, 0, x.text); t.value = rows.join("\n"); b.disabled = true; say.textContent = at < 0 ? "본문 맨 끝에 넣었습니다. 알맞은 자리로 옮겨 주세요." : `‘${x.after.slice(0, 40)}’ 아래에 넣었습니다.`; }}, "본문에 넣기");
+      rows.splice(at < 0 ? rows.length : at + 1, 0, x.text); t.value = rows.join("\n"); b.disabled = true; say.textContent = at < 0 ? "본문 맨 끝에 넣었습니다. 알맞은 자리로 옮기세요." : `‘${x.after.slice(0, 40)}’ 아래에 넣었습니다.`; }}, "본문에 넣기");
       return h("div.joint", {}, h("p", {}, h("span.tag.ask", {}, x.kind), " ", x.text), x.after && h("p.note", {}, `자리: ${x.after.slice(0, 60)}`), h("div", {}, b), say); });
   /* PDF에서 줄 끝만 보고는 한 문장인지 가릴 수 없는 곳. 담당자가 고르면 본문을 그대로 바꾼다 */
   const joints = asks => {
     if (!asks.length) return false; const text = $("text"), serious = asks.filter(x => !x.small), small = asks.filter(x => x.small);
     const one = (x, n) => { const say = h("p.note", {role: "status"}), name = `joint${n}${x.small ? "s" : ""}`, [a, b] = x.ways[2].split(/\n(?:.*\n)*/), cut = s => s.length > 60 ? "…" + s.slice(-60) : s;
       const pick = to => { if (to === x.now) return; const was = x.ways[x.now], at = text.value.indexOf(was);
-        if (at < 0) return void (say.textContent = "본문에서 이 줄을 찾지 못했습니다. 아래 본문에서 직접 고쳐 주세요.");
+        if (at < 0) return void (say.textContent = "본문에서 이 줄을 찾지 못했습니다. 아래 본문에서 직접 수정하세요.");
         text.value = text.value.replaceAll(was, () => x.ways[to]); x.now = to; say.textContent = "본문을 바꾸었습니다."; };
       return h("fieldset.joint", {}, h("legend.sr", {}, "끊긴 줄"), h("p.pre", {}, cut(a), h("br"), h("b", {}, b.length > 60 ? b.slice(0, 60) + "…" : b)),
         h("div.row", {}, ["붙여서 한 문장", "띄어서 한 문장", "따로인 두 줄"].map((t, i) => h("label.check", {}, h("input", {type: "radio", name, checked: i === x.now, onchange: () => pick(i)}), " " + t))), say); };
     const sure = (name, t) => h("label.check", {}, h("input", {type: "checkbox", required: true, name, value: "ok"}), " " + t);
     return h("div.stack", {},
-      serious.length > 0 && h("div.stack", {}, h("h3", {}, `한 문장인지 확인할 줄 ${serious.length}곳`), h("p", {}, "PDF에는 줄이 왜 끊겼는지 남지 않아 앱이 가릴 수 없는 곳입니다. 원본과 견주어 고르세요. 굵은 글이 다음 줄입니다."), serious.map(one), sure("joints", "위의 줄을 원본과 견주어 확인했습니다.")),
+      serious.length > 0 && h("div.stack", {}, h("h3", {}, `한 문장인지 확인할 줄 ${serious.length}곳`), h("p", {}, "줄바꿈이 불분명한 곳입니다. 원본과 비교해 선택하세요. 굵은 글씨가 다음 줄입니다."), serious.map(one), sure("joints", "위의 줄을 원본과 견주어 확인했습니다.")),
       small.length > 0 && h("div.stack", {}, h("details", {}, h("summary", {}, `띄어쓰기만 확인할 줄 ${small.length}곳`), small.map(one)), sure("spaces", "이어진 줄의 띄어쓰기를 확인했습니다.")));
   };
-  $("text").oninvalid = () => { $("read_text").open = true; if (!$("text").value) { read.className = "error"; read.replaceChildren(h("p", {}, "매뉴얼 파일을 고르거나 아래 본문 칸에 내용을 적어 주세요.")); } };
+  $("text").oninvalid = () => { $("read_text").open = true; if (!$("text").value) { read.className = "error"; read.replaceChildren(h("p", {}, "매뉴얼 파일을 고르거나 아래 본문 칸에 내용을 입력하세요.")); } };
   document.querySelector(".form .btn.main").addEventListener("click", () => { if (!$("text").value.trim()) $("read_text").open = true; });
   file.onchange = () => load(file.files[0]);
   $("drop").ondragover = e => { e.preventDefault(); $("drop").classList.add("over"); };
@@ -199,27 +199,27 @@ if (factsBox && D.items) {
   const small = (text, onclick, more = {}) => h("button.btn.small", {type: "button", onclick: () => { onclick(); draw(); }, ...more}, text);
   /* 절마다 언제의 일인지. 제목으로 미리 채워 두고, 손대지 않으면 제목이 그대로 보인다 */
   const when = key => { const w = whens[key] || {}, need = untold().includes(key), bare = !D.names[key];
-    if (bare && !need && !w.always && !w.text) return D.sections[key] ? h("p.note", {}, "이 절에서는 본문 속 제목이 문장마다 ‘언제의 일인가요?’로 보입니다.") : h("p.note", {}, "매뉴얼 전체의 제목입니다. 직원 화면에는 때 뒤에 한 번만 보입니다.");
-    if (!D.editable) return h("p.note", {}, h("b", {}, "언제의 일인가요? "), [D.names[key], w.always ? "(늘 지키는 일)" : w.text && w.text !== D.names[key] && `(${w.text})`].filter(Boolean).join(" ") || "정하지 않음");
+    if (bare && !need && !w.always && !w.text) return D.sections[key] ? h("p.note", {}, "본문 속 제목이 적용 상황으로 표시됩니다.") : h("p.note", {}, "매뉴얼 전체 제목입니다.");
+    if (!D.editable) return h("p.note", {}, h("b", {}, "적용 상황 "), [D.names[key], w.always ? "(늘 지키는 일)" : w.text && w.text !== D.names[key] && `(${w.text})`].filter(Boolean).join(" ") || "정하지 않음");
     const id = "when-" + Object.keys(D.sections).indexOf(key);
-    return h("div.when" + (need ? ".need" : ""), {}, h("label", {for: id}, bare ? "제목 없이 적힌 글은 언제의 일인가요?" : "이 절은 언제의 일인가요?"),
+    return h("div.when" + (need ? ".need" : ""), {}, h("label", {for: id}, bare ? "제목 없는 글의 적용 상황" : "적용 상황"),
       h("input", {type: "text", id, maxLength: 120, value: w.always ? "" : w.text || D.names[key], disabled: !!w.always, placeholder: w.always ? "늘 지키는 일" : D.names[key] || "예: 작업을 시작하기 전", oninput: e => { own(key).text = e.target.value; mark(); }, onchange: () => draw()}),
       h("label.check", {}, h("input", {type: "checkbox", checked: !!w.always, onchange: e => { if (e.target.checked) { own(key).always = true; delete own(key).text; } else delete own(key).always; mark(); draw(); }}), " 늘 지키는 일"),
-      need ? h("p.why", {}, "제목이 없는 글입니다. 언제의 일인지 적거나 ‘늘 지키는 일’을 골라 주세요.")
+      need ? h("p.why", {}, "제목이 없는 글입니다. 적용 상황을 입력하거나 ‘늘 지키는 일’을 선택하세요.")
         : !bare && (w.always || w.text && w.text !== D.names[key]) && h("p.note", {}, `매뉴얼에 적힌 제목은 지워지지 않습니다. 직원에게는 ‘${D.names[key]} (${w.always ? "늘 지키는 일" : w.text})’${w.always ? "로" : "처럼"} 보입니다.`)); };
   /* 정리에서 빠진 줄 하나를 어떻게 할지 */
   const choose = (key, s, x) => { const whole = !!x.line;
     const row = lineOf(key, s), body = () => { put(key, "lines", row, false); add(key, s, s); };
-    if (vague(key, s) && !dropped(key, s)) return h("div", {}, h("p.note", {}, h("span.tag.new", {}, "제목인가요, 본문인가요?"), " 앱이 모양만 보고 가릴 수 없는 줄입니다. 어느 쪽을 골라도 아래 글에는 이 줄이 함께 보입니다."),
+    if (vague(key, s) && !dropped(key, s)) return h("div", {}, h("p.note", {}, h("span.tag.new", {}, "제목인가요, 본문인가요?"), " 제목인지 본문인지 선택하세요. 이 줄은 아래 글과 함께 표시됩니다."),
       D.editable && h("div.row", {}, small("아래 글의 제목입니다", () => put(key, "lines", row, true)), small("할 일이나 하지 말 일을 적은 본문입니다", body)));
-    if (heading(key, s)) return h("div", {}, h("p.note", {}, h("span.tag.soft", {}, "제목"), " 아래에 있는 글에 ‘언제의 일인가요?’로 함께 보입니다."), D.editable && small("제목이 아니라 본문입니다", body));
+    if (heading(key, s)) return h("div", {}, h("p.note", {}, h("span.tag.soft", {}, "제목"), " 아래 글의 적용 상황으로 표시됩니다."), D.editable && small("제목이 아니라 본문입니다", body));
     if (dropped(key, s)) return h("div", {}, h("p.note", {}, h("span.tag.soft", {}, "빼기로 함"), " 검수자에게 뺀 줄로 보입니다."), D.editable && small("다시 정하기", () => drop(key, s, false)));
     return h("div", {}, h("p.note", {}, h("span.tag.new", {}, "정리에서 빠짐"), x.name && " 그림이나 표의 이름으로 보고 뺀 줄입니다. 할 일이나 기준을 적은 줄이면 넣으세요."),
       D.editable && h("div.row", {}, small("본문으로 넣기", () => add(key, s, s)), whole && small("아래 글의 제목입니다", () => put(key, "lines", row, true)), small("빼도 됩니다", () => drop(key, s, true)))); };
   /* 어느 제목 아래인지 앱이 가리지 못한 문장 */
   const under = x => { const set = whens[x.section]?.says?.[x.sentence], name = "torn" + ask.torn.indexOf(x);
     const mine = Object.entries(whens[x.section]?.lines || {}).filter(([, on]) => on).map(([line]) => line), choices = [...new Set([...x.choices, ...mine])];      // 담당자가 방금 제목으로 정한 줄도 고를 수 있다
-    return h("fieldset.joint" + (set === undefined ? ".need" : ""), {disabled: !D.editable}, h("legend", {}, "이 문장은 언제의 일인가요? 어느 제목 아래인지 앱이 가리지 못했습니다."),
+    return h("fieldset.joint" + (set === undefined ? ".need" : ""), {disabled: !D.editable}, h("legend", {}, "이 문장이 속한 제목을 선택하세요."),
       [...choices, ""].map(c => h("label.check", {}, h("input", {type: "radio", name, checked: set === c, onchange: () => { put(x.section, "says", x.sentence, c); draw(); }}), " " + (c || "본문의 어느 제목에도 딸리지 않습니다"))),
       h("label", {}, "위에 없으면 직접 적기 ", h("input", {type: "text", maxLength: 120, value: set && !choices.includes(set) ? set : "", placeholder: "예: 시동이 꺼져 있을 때", onchange: e => { const t = e.target.value.trim(); put(x.section, "says", x.sentence, t || undefined); draw(); }}))); };
   function draw() {
@@ -232,18 +232,18 @@ if (factsBox && D.items) {
         const never = got.some(f => D.never.includes(f.sentence)), todo = miss && open.includes(miss);
         if (only && !isNew && !bad && !todo && !(doubt && torn().includes(doubt))) return null;
         const page = got.find(f => f.page)?.page;
-        return h("div.line" + (todo ? ".need" : ""), {}, h("div", {}, h("p", {}, s), h("p.note", {}, page ? `${page}쪽 ` : "", isNew && h("mark", {}, "새로 정리됨")), never && h("p.note", {}, "하지 말라는 목록에 있는 문장입니다. 할 일로 잘못 바뀌지 않게 로컬 AI 초안에는 쓰지 않습니다. 필요하면 콘텐츠에서 직접 써 주세요."), doubt && under(doubt)),
+        return h("div.line" + (todo ? ".need" : ""), {}, h("div", {}, h("p", {}, s), h("p.note", {}, page ? `${page}쪽 ` : "", isNew && h("mark", {}, "새로 정리됨")), never && h("p.note", {}, "금지 목록의 문장이라 AI 초안에서 제외됩니다. 필요하면 직접 입력하세요."), doubt && under(doubt)),
           h("div.stack", {}, miss ? choose(key, s, miss) : [got.map(row), D.editable && h("div", {}, h("button.link", {type: "button", onclick: () => add(key, s, "")}, "항목 더하기"))]));
       }).filter(Boolean);
       return rows.length || !only || untold().includes(key) ? h("section.box", {}, h("h2", {}, key), when(key), rows.length ? rows : !body && h("p.note", {}, "제목만 있는 절입니다. 아래에 딸린 절에도 이 제목이 함께 보입니다.")) : null;
     }).filter(Boolean));
-    if (D.editable && open.length) factsBox.prepend(h("section.box.next", {}, h("h2", {}, `정리에서 빠진 줄 ${open.length}개를 어떻게 할지 정해 주세요`), h("p", {}, "정하지 않으면 확정할 수 없습니다. 줄마다 고르거나 한 번에 넣을 수 있습니다."),
+    if (D.editable && open.length) factsBox.prepend(h("section.box.next", {}, h("h2", {}, `정리에서 빠진 줄 ${open.length}개를 어떻게 할지 정하세요`), h("p", {}, "모두 정해야 확정할 수 있습니다."),
       h("div.row", {}, small("빠진 줄 보러 가기", () => setTimeout(() => factsBox.querySelector(".line.need")?.scrollIntoView({block: "center"}))), small(`남은 ${open.length}줄 모두 본문으로 넣기`, () => open.forEach(x => add(x.section, x.sentence, x.sentence, true))), names.length > 0 && small(`그림과 표의 이름 ${names.length}줄 모두 빼기`, () => names.forEach(x => drop(x.section, x.sentence, true))))));
     if (!factsBox.children.length && only) factsBox.append(h("p.box", {}, "따로 확인할 곳이 없습니다."));
     if (at && $(at) && factsBox.contains($(at))) $(at).focus({preventScroll: true});
     scrollTo(0, y);
   }
-  const todo = () => [[lost().length, "정리에서 빠진 줄이 제목인지, 본문인지, 빼도 되는지 골라 주세요"], [torn().length, "어느 제목 아래의 일인지 골라 주세요"], [untold().length, "언제의 일인지 적어 주세요"]].filter(x => x[0]).map(([n, t]) => `${t}(${n}곳).`).join(" ");
+  const todo = () => [[lost().length, "정리에서 빠진 줄이 제목인지, 본문인지, 빼도 되는지 선택하세요"], [torn().length, "어느 제목 아래의 일인지 선택하세요"], [untold().length, "언제의 일인지 입력하세요"]].filter(x => x[0]).map(([n, t]) => `${t}(${n}곳).`).join(" ");
   async function save() {
     saved.textContent = "저장하는 중입니다.";
     const a = await call("PUT", `/api/studio/versions/${D.id}/facts`, {facts_no: D.facts_no, items, whens});
@@ -262,8 +262,8 @@ if (factsBox && D.items) {
     $("confirm").noValidate = true;                    // 브라우저의 작은 말풍선 대신 왜 막혔는지 화면에 글로 알린다
     const halt = (e, text) => { e.preventDefault(); saved.textContent = `아직 확정할 수 없습니다. ${text}`; $("aid_say").textContent = $("aid_top").textContent = text; $("aid").scrollIntoView({block: "start"}); };
     $("confirm").onsubmit = async e => { const f = e.target, bad = Object.keys(problems).length;
-      if (!none.checked && !aid.some(x => x.checked)) return halt(e, "다쳤거나 사고가 났을 때 볼 절을 고르지 않았습니다. 아래에서 고르거나, 없으면 ‘이 매뉴얼에는 응급 절이 없습니다’에 표시해 주세요.");
-      if (rest.required && !rest.checked) return halt(e, "표시하지 않은 절을 읽어 보고 맨 아래의 확인란에 표시해 주세요.");
+      if (!none.checked && !aid.some(x => x.checked)) return halt(e, "응급 상황 안내을 고르지 않았습니다. 아래에서 고르거나, 없으면 ‘이 매뉴얼에는 응급 절이 없습니다’에 표시하세요.");
+      if (rest.required && !rest.checked) return halt(e, "표시하지 않은 절을 읽어 보고 맨 아래의 확인란에 표시하세요.");
       $("aid_say").textContent = $("aid_top").textContent = "";
       if (todo()) { e.preventDefault(); saved.textContent = `아직 확정할 수 없습니다. ${todo()}`; return factsBox.querySelector(".need")?.scrollIntoView({block: "center"}); }
       if (!dirty && !bad) return; e.preventDefault();
@@ -284,7 +284,7 @@ function wrongs() {
   const marked = w => { if (!w.strange.length) return w.text; const re = new RegExp(`(${w.strange.map(x => x.replace(/[^가-힣A-Za-z]/g, "")).join("|")})`); return w.text.split(re).map((t, i) => i % 2 ? h("mark", {}, t) : t); };
   const idOf = path => "w-" + path.replaceAll("/", "-");
   const manual = p => p.rows ? h("ol.order", {}, p.rows.map(r => h("li", {}, r.mark && h("small.skip", {}, r.mark), r.text))) : p.text;      // 매뉴얼의 문장만 든다. 표시는 글과 따로 적는다
-  const whenOf = p => [p.when?.length > 0 && h("p", {}, h("b", {}, "언제의 일인가요? "), p.when.join(", ")), p.lead && h("p.note", {}, `이 목록을 이끄는 줄: ${p.lead}`)];
+  const whenOf = p => [p.when?.length > 0 && h("p", {}, h("b", {}, "적용 상황 "), p.when.join(", ")), p.lead && h("p.note", {}, `이 목록을 이끄는 줄: ${p.lead}`)];
   /* 답 하나: 글, 까닭, 고치는 단추 */
   const line = (w, proofs) => {
     const now = edit && w.play !== "scene" ? edit.get(w.path) : w.text, moved = now !== w.text, id = idOf(w.path), flips = edit ? w.flips.filter(t => !edit.near(w.path).includes(t)) : [];      // 옆 보기와 같은 글은 권하지 않는다
@@ -332,7 +332,7 @@ function wrongs() {
   const note = name => { const r = $("reason"), t = `${name}: 고쳐야 합니다.`; if (r && !r.value.includes(t)) r.value += (r.value ? "\n" : "") + t + " "; };
   const shut = new Set([...wrongBox.querySelectorAll("details")].filter(d => d.open).map(d => d.closest("[id]").id + d.firstChild.textContent));
   wrongBox.replaceChildren(...[h("div.head", {}, h("h2", {}, "답 확인"), h("b.state" + (left ? ".wait" : ".live"), {role: "status"}, `${all.length - left}/${all.length} 확인`)),
-    h("p.note", {}, film ? all.length ? "담당자가 고친 글과, 매뉴얼에 반대로 적힌 글이 있는데 때가 겹치거나 적혀 있지 않은 장면입니다. 원문과 나란히 놓고 하나씩 확인해 주세요." : "확인할 것은 없습니다. 언제의 일인지는 영상 자막 위에 늘 보입니다." : all.length ? `${quiz ? "문제" : "현장"}마다 질문, 옳은 답, 틀린 답, 까닭을 매뉴얼 문장과 함께 읽고 한 번 확인합니다. 초안에서 고친 칸은 모두 처음 글, 고친 글, 매뉴얼 원문을 나란히 놓고 칸마다 하나씩 묻습니다. 값이 바뀐 오답이나 예외처럼 틀리기 쉬운 것도 따로 묻습니다. 매뉴얼만으로 틀렸다고 할 수 없으면 고치세요. 글이나 근거를 고치면 그 ${quiz ? "문제" : "현장"}의 확인은 풀립니다. 노란 말과 표시는 앱이 글자를 견줘 붙인 것이라, 표시가 없어도 읽어야 합니다.` : "저장하면 답이 여기에 나옵니다."),
+    h("p.note", {}, film ? all.length ? "수정한 글과 매뉴얼에 반대 내용이 있는 장면입니다. 원문과 비교해 확인하세요." : "확인할 항목이 없습니다." : all.length ? `${quiz ? "문제" : "현장"}마다 질문, 정답, 오답, 해설을 매뉴얼과 비교해 확인하세요. 수정한 항목은 따로 확인합니다. 매뉴얼로 오답이라고 할 수 없으면 고치세요. 내용을 수정하면 해당 ${quiz ? "문제" : "현장"}의 확인이 취소됩니다. 노란 말과 표시는 앱이 글자를 견줘 붙인 것이라, 표시가 없어도 읽어야 합니다.` : "저장하면 답이 여기에 나옵니다."),
     bad > 0 && h("p.warn", {}, `근거가 없거나 매뉴얼과 어긋나는 답이 ${bad}개 있습니다. 붉은 테두리를 먼저 보세요.`), ...(D.orders || []).map(o => h("details.orders", {open: true}, h("summary", {}, `직원에게 보이는 차례: ${o.name}`), h("p.note", {}, "매뉴얼에 적힌 차례로 보입니다. 빠진 단계는 매뉴얼의 문장으로 제자리에 표시합니다."), h("ol.order", {}, o.rows.map(r => h("li", {}, r.mark && h("small.skip", {}, r.mark), r.text))))), ...all.map(row), lone.length > 0 && h("div.stack", {}, h("h3", {}, "때에 따라 할 일이 반대인 곳"), pairTable(lone, true))].filter(Boolean));
   wrongBox.querySelectorAll("details").forEach(d => { if (shut.has(d.closest("[id]").id + d.firstChild.textContent)) d.open = true; });
   if ($("approve")) { for (const g of all) if (D.fix?.[g.path]) note(g.name);
@@ -350,7 +350,7 @@ if (box) {
   const PEOPLE = {...Object.fromEntries(Object.entries(D.catalog.people).map(([k, p]) => [k, k === "rookie" ? `주인공(${p.role})` : p.short])), narration: "해설"};
   const LABEL = {summary: "매뉴얼 요약", title: "제목", tagline: "표지 글", cover: "표지 그림", minutes: "걸리는 시간(분)", image: "그림", caption: D.kind === "video" ? "자막 제목" : "때와 장소", speaker: "말하는 사람", line: "대사",
     when: "언제", place: "장소 이름", scene: "현장 그림", question: "마지막에 묻는 말", spot: "숨길 자리", name: "이름표", detail: "조사하면 보이는 글", card: "단서 카드 문장",
-    clue: "답이 되는 단서", reply: "내 대답", comeback: "막혔을 때 반응", button: "버튼 글", choice: "이어지는 선택지", text: "글", effect: "화면 효과", sound_word: "그림 위 소리말 (비워도 됨)", prompt: "질문", explanation: "해설", narration: "설명 자막"}, INSIDE = {result: "결과 장면", order: "첫마디", lesson: "마무리", good: "모두 맞혔을 때"}, PLAYS = {talk: "이야기", sequence: "순서 맞추기", find: "잘못된 곳 찾기"}; LABEL.harm = "이러면 무슨 일이 생기나요? (비워도 됨)";
+    clue: "답이 되는 단서", reply: "내 대답", comeback: "막혔을 때 반응", button: "버튼 글", choice: "이어지는 선택지", text: "글", effect: "화면 효과", sound_word: "그림 위 소리말 (선택)", prompt: "질문", explanation: "해설", narration: "설명 자막"}, INSIDE = {result: "결과 장면", order: "첫마디", lesson: "마무리", good: "모두 맞혔을 때"}, PLAYS = {talk: "이야기", sequence: "순서 맞추기", find: "잘못된 곳 찾기"}; LABEL.harm = "잘못했을 때 결과 (선택)";
   const LIST = {intro: ["도입 만화 컷", 2, 5], rounds: ["현장", 1, 3], clues: ["단서", 2, 6], pushes: ["재촉", 1, 3], answers: ["통하는 단서와 대답", 1, 4], actions: ["현장에서 바로 저지를 수 있는 행동", 0, 2],
     choices: ["선택지", 2, 5], steps: ["기억할 순서", 2, 5], rules: ["배운 규칙", 1, 5], questions: ["문제", 1, 10], scenes: ["영상 장면", 1, 10], items: ["항목", 3, 6]};
   const BIG = new Set(["summary", "detail", "card", "tagline", "text", "explanation", "narration", "prompt", "line", "reply", "harm"]), HIDE = new Set(["id", "schema_version", "source", "correct", "correct_index", "facts", "photo", "play", "wrong"]);
@@ -358,9 +358,9 @@ if (box) {
   let cells = [];
   const wrong = (s, path, must) => {
     const [min, max] = D.limits[path.replace(/\/\d+/g, "")] || [1, 9999], t = s.trim(), twin = /questions\/\d+\/choices\/\d+$/.test(path) && (pieceAt(path.replace(/\/\d+$/, "")) || []).filter(x => x.trim() === t).length > 1;
-    return !t ? must && "비어 있습니다" : t.length > max ? `${max}자까지 쓸 수 있습니다. 지금 ${t.length}자입니다` : t.length < min ? `${min}자 이상 써 주세요` : twin && "다른 선택지와 같은 글입니다";
+    return !t ? must && "비어 있습니다" : t.length > max ? `${max}자까지 쓸 수 있습니다. 지금 ${t.length}자입니다` : t.length < min ? `${min}자 이상 입력하세요` : twin && "다른 선택지와 같은 글입니다";
   };
-  /* 로컬 AI가 지어낸 글은 그 자리가 화면에 1초 넘게 보여야 읽은 것으로 친다. 접힌 채로는 넘어가지 않는다 */
+  /* AI가 지어낸 글은 그 자리가 화면에 1초 넘게 보여야 읽은 것으로 친다. 접힌 채로는 넘어가지 않는다 */
   const unseen = new IntersectionObserver(all => all.forEach(x => { const e = x.target; clearTimeout(e.wait); if (!x.isIntersecting) return;
     e.wait = setTimeout(() => { const p = e.dataset.path, t = pieceAt(p); if (typeof t !== "string") return; unseen.unobserve(e); FL.read[p] = t.slice(0, 600); D.errors = D.errors.filter(q => q.path !== p || !q.text.includes("지어낸 글")); const tag = e.querySelector(".tag.made"); if (tag) tag.textContent = "매뉴얼에 없는 말, 읽음"; mark(); showErrors(D.errors); }, 1000); }), {threshold: .6});
   let n = 0; const opened = new Set(["game", "quiz", "video"].map(k => k + 0)); opened.add(D.kind + 1); opened.add("game2");
@@ -379,7 +379,7 @@ if (box) {
     FL.unsourced = FL.unsourced.map(move); FL.read = keys(FL.read); FL.changed = keys(FL.changed); FL.photo_slots = FL.photo_slots.map(x => { const p = move(x.path); return p === x.path ? x : {...x, path: p, where: pathName(p)}; }); FL.dropped = (FL.dropped || []).map(move); };
   const pathName = p => { const out = []; for (const x of p.split("/")) /^\d+$/.test(x) ? out[out.length - 1] += ` ${+x + 1}` : out.push(LIST[x]?.[0] || INSIDE[x] || LABEL[x] || x); return out.join(", "); };
   const pieceAt = p => p.split("/").reduce((o, k) => o?.[k], C);
-  const pick = (o, k, options, redraw) => h("select", {id: "f" + ++n, onchange: e => { o[k] = e.target.value; mark(); if (redraw) draw(); }}, !(o[k] in options) && h("option", {value: o[k] ?? "", selected: true}, "골라 주세요"),
+  const pick = (o, k, options, redraw) => h("select", {id: "f" + ++n, onchange: e => { o[k] = e.target.value; mark(); if (redraw) draw(); }}, !(o[k] in options) && h("option", {value: o[k] ?? "", selected: true}, "선택하세요"),
     Object.entries(options).map(([v, t]) => h("option", {value: v, selected: o[k] === v}, t)));
   const wrap = (k, input, big, ...more) => h("div.f" + (big ? ".big" : ""), {}, h("label", {for: input.id}, LABEL[k] || k), input, more);
   /* 바뀐 매뉴얼 안내 */
@@ -424,10 +424,10 @@ if (box) {
       h("div.slotbody", {}, h("div.stack", {}, line("what", "무엇을 찍은 사진인가요? (담당자만 봅니다)"), line("how", "이렇게 찍어 주세요"), box("required", "꼭 필요한 사진"), "detail" in x && box("click", "직원이 사진에서 직접 찾아 누르게 하기", () => { if (!s.click && x.photo) { delete x.photo.area; delete x.photo.ask; } }), s.click && x.photo && asking(x)),
         empty ? h("div.stack.empty-shot", {}, near(s).length > 0 && [h("b", {}, "이름이 맞는 올린 사진"), h("div.tiles.few", {}, near(s).slice(0, 3).map(k => tile(url(k), named(k), () => put(k))))],
             h("label", {for: uid}, "사진 넣기"), upload, D.photos.length > 0 && h("div", {}, h("button.link", {type: "button", onclick: others}, `올린 사진 ${D.photos.length}장에서 고르기`)), status, !s.required && h("p.note", {}, "비워 두면 글자 카드로 보여 줍니다."))
-          : h("div.stack", {}, stage(s, x), s.click && h("p.note", {}, x.photo.area ? "노란 테두리가 직원이 찾아야 할 곳입니다. 다시 끌면 바뀝니다." : "직원이 눌러야 할 곳을 사진 위에서 끌어 표시해 주세요."),
+          : h("div.stack", {}, stage(s, x), s.click && h("p.note", {}, x.photo.area ? "노란 테두리가 직원이 찾아야 할 곳입니다. 다시 끌면 바뀝니다." : "직원이 눌러야 할 곳을 사진 위에서 끌어 표시하세요."),
             s.click && nine(x), box("ok", "사진과 글이 서로 맞습니다. 글은 매뉴얼로 썼고 사진을 보고 쓴 것이 아닙니다."), h("div.row", {}, h("button.btn.small", {type: "button", onclick: others}, "다른 사진으로"), h("button.btn.small", {type: "button", onclick: () => { delete x.photo; s.ok = false; mark(); draw(); }}, "사진 빼기")))));
   }
-  const asking = x => { const id = "f" + ++n; return h("div.f.big", {}, h("label", {for: id}, "직원에게 할 말 (비워도 됨)"), h("input", {id, type: "text", maxlength: "120", value: x.photo.ask || "", placeholder: `사진에서 ‘${x.name || "이름표"}’에 맞는 곳을 찾아 눌러 보세요.`, oninput: e => { e.target.value.trim() ? x.photo.ask = e.target.value : delete x.photo.ask; mark(); }})); };
+  const asking = x => { const id = "f" + ++n; return h("div.f.big", {}, h("label", {for: id}, "직원에게 할 말 (선택)"), h("input", {id, type: "text", maxlength: "120", value: x.photo.ask || "", placeholder: `사진에서 ‘${x.name || "이름표"}’에 맞는 곳을 찾아 눌러 보세요.`, oninput: e => { e.target.value.trim() ? x.photo.ask = e.target.value : delete x.photo.ask; mark(); }})); };
   /* 끌기 어려울 때 쓰는 아홉 자리 */
   const nine = x => { const names = ["왼쪽 위", "가운데 위", "오른쪽 위", "왼쪽", "한가운데", "오른쪽", "왼쪽 아래", "가운데 아래", "오른쪽 아래"], id = "f" + ++n;
     return h("div.row", {}, h("label", {for: id}, "또는 자리 고르기"), h("select.short", {id, onchange: e => { const i = +e.target.value; x.photo.area = [2 + i % 3 * 33, 2 + (i / 3 | 0) * 33, 30, 30]; mark(); draw(); }}, h("option", {value: "", selected: true}, "자리"), names.map((t, i) => h("option", {value: String(i)}, t)))); };
@@ -458,11 +458,11 @@ if (box) {
     if (k === "scene") return picture(o, k, Object.fromEntries(Object.entries(scenes).map(([a, b]) => [a, b.about])), true, () => {      // 자리가 그림마다 달라 다시 정하게 한다
       for (const c of [...(o.clues || o.items), ...(o.actions || [])]) if ("spot" in c) c.spot = ""; }, D.places.slice(0, 4));
     if (k === "spot") { const e = pick(o, k, {"": ctx.play === "find" ? "정하지 않음 (남은 자리에 놓임)" : "정하지 않음 (글자 카드로 보임)", ...Object.fromEntries(Object.entries(sceneOf(ctx.scene)?.spots || {}).map(([a, b]) => [a, b.name]))}, true);
-      return wrap(k, e, false, !v && h("span.tag.ask", {}, "그림에서 어울리는 물건을 골라 주세요"), h("p.note", {}, ctx.play === "find" ? "이름표가 그 물건 위에 뜹니다. 정하지 않으면 앱이 남은 자리에 놓습니다. 그림에 없는 물건은 어울리지 않는 자리에 뜨니, 가장 가까운 자리를 고르거나 이름표를 그림에 있는 것으로 바꿔 주세요." : "이름표가 그 물건 위에 뜹니다. 어울리는 물건이 없으면 그대로 두세요.")); }
+      return wrap(k, e, false, !v && h("span.tag.ask", {}, "그림에서 어울리는 물건을 선택하세요"), h("p.note", {}, ctx.play === "find" ? "이름표가 표시될 위치입니다. 지정하지 않으면 자동으로 배치됩니다." : "이름표가 표시될 위치입니다.")); }
     if (k === "speaker") return wrap(k, pick(o, k, PEOPLE));
     if (k === "source_section") {
       const now = (o.facts || []).map(fact).filter(Boolean), groups = D.facts.reduce((a, f) => ((a[f.source_section] ||= []).push(f), a), {});
-      const s = h("select", {id: "f" + ++n, onchange: e => { const f = fact(e.target.value); o.facts = [f.id]; o.source_section = f.source_section; mark(); draw(); }}, !now.length && h("option", {value: "", selected: true}, "근거 문장을 골라 주세요"),
+      const s = h("select", {id: "f" + ++n, onchange: e => { const f = fact(e.target.value); o.facts = [f.id]; o.source_section = f.source_section; mark(); draw(); }}, !now.length && h("option", {value: "", selected: true}, "근거 문장을 선택하세요"),
         Object.entries(groups).map(([g, fs]) => h("optgroup", {label: g}, fs.map(f => h("option", {value: f.id, selected: now[0] === f}, `${D.fact_kinds[f.kind]}: ${f.text.slice(0, 70)}`)))));
       return h("div.f.big.proof", {}, h("label", {for: s.id}, "근거로 쓴 매뉴얼 문장"), s, now.map(f => h("p", {}, `“${f.sentence}” `, h("small", {}, f.source_section + (f.page ? `, ${f.page}쪽` : "")))));
     }
@@ -471,12 +471,12 @@ if (box) {
     if (k === "effect") return wrap(k, pick(o, k, {none: "없음", flash: "번쩍임", shake: "흔들림"}));
     if (k === "severe") return h("label.check.big", {}, h("input", {type: "checkbox", checked: !!v, onchange: e => { e.target.checked ? o[k] = true : delete o[k]; mark(); draw(); }}), "사람이 크게 다칠 수 있는 선택입니다 (처음 골라도 강한 장면을 보여 줍니다)");
     if (typeof v === "number") return wrap(k, h("input", {type: "number", min: "1", max: "15", value: v, id: "f" + ++n, oninput: e => { o[k] = Math.round(+e.target.value) || 1; mark(); }}));
-    if (k === "harm") { const e = text(LABEL[k], v || "", path, true, false, s => { s.trim() ? o[k] = s : delete o[k]; }); e.append(h("p.note", {}, "매뉴얼에 결과가 적혀 있으면 그 문장을 옮기고, 없으면 현장에서 겪거나 들은 일을 적어 주세요. 비워 두면 매뉴얼 문장만 보여 줍니다.")); return e; }
+    if (k === "harm") { const e = text(LABEL[k], v || "", path, true, false, s => { s.trim() ? o[k] = s : delete o[k]; }); e.append(h("p.note", {}, "매뉴얼의 결과나 실제 현장 사례를 입력하세요. 비워 두면 매뉴얼 문장만 표시됩니다.")); return e; }
     return text(LABEL[k] || k, v, path, BIG.has(k), k !== "sound_word", s => { s || k !== "sound_word" ? o[k] = s : delete o[k]; });
   }
   function text(label, v, path, big, must, set) {
     const id = "f" + ++n, f = h("div.f" + (big ? ".big" : "")), ask = h("span.tag.ask");
-    const state = s => { const bad = wrong(s, path, must), empty = must && !s.trim(); f.classList.toggle("empty", empty); f.classList.toggle("over", !!bad && !empty); ask.hidden = !bad; ask.textContent = empty ? D.spare[path] ? "비워도 되는 칸" : "꼭 채울 칸" : bad || ""; ask.title = empty && D.spare[path] || ""; ask.classList.toggle("soft", empty && !!D.spare[path]); };
+    const state = s => { const bad = wrong(s, path, must), empty = must && !s.trim(); f.classList.toggle("empty", empty); f.classList.toggle("over", !!bad && !empty); ask.hidden = !bad; ask.textContent = empty ? D.spare[path] ? "선택" : "필수" : bad || ""; ask.title = empty && D.spare[path] || ""; ask.classList.toggle("soft", empty && !!D.spare[path]); };
     cells.push({path, must, set, big});
     const props = {id, value: v || "", oninput: e => { set(e.target.value); state(e.target.value); mark(); }};
     f.append(...[notice(path), h("label", {for: id}, label, " ", FL.unsourced.includes(path) && v && h("span.tag.made", {}, "매뉴얼에 없는 말" + (FL.read[path] === v.slice(0, 600) ? ", 읽음" : "")), ask), big ? h("textarea", {...props, rows: Math.max(2, Math.ceil((v || "").length / 60))}) : h("input", {...props, type: "text"})].filter(Boolean));
@@ -486,13 +486,13 @@ if (box) {
   /* 보기마다 언제의 일인지는 근거 문장으로만 정한다. 때가 갈리는 문제에서만 보이고, 비어 있으면 골라야 검수를 요청할 수 있다 */
   const basisPick = (o, p) => { if (!(p in (D.basis || {})) && !FL.basis?.[p]) return false;
     const set = FL.basis?.[p] || D.basis?.[p] || "", swapped = (D.groups || []).some(g => g.doubts.some(d => (d.cells || []).some(c => c.path === p && (c.attrs || []).some(a => a.key === "basis")))), groups = D.facts.reduce((a, f) => ((a[f.source_section] ||= []).push(f), a), {}), id = "f" + ++n;
-    return h("div.f.big.proof", {}, h("label", {for: id}, "이 보기의 근거 문장 ", !set && h("span.tag.ask", {}, "골라 주세요")), h("select", {id, onchange: e => { (FL.basis ||= {})[p] = e.target.value; if (e.target.value !== "처음" && !o.facts.includes(e.target.value)) o.facts.push(e.target.value); mark(); draw(); }}, !fact(set) && h("option", {value: "", selected: true}, set ? "매뉴얼 문장을 바꿔 만든 보기" : "근거 문장을 골라 주세요"), swapped && h("option", {value: "처음", selected: set === "처음"}, "처음 근거로 되돌리기"),
+    return h("div.f.big.proof", {}, h("label", {for: id}, "이 보기의 근거 문장 ", !set && h("span.tag.ask", {}, "선택하세요")), h("select", {id, onchange: e => { (FL.basis ||= {})[p] = e.target.value; if (e.target.value !== "처음" && !o.facts.includes(e.target.value)) o.facts.push(e.target.value); mark(); draw(); }}, !fact(set) && h("option", {value: "", selected: true}, set ? "매뉴얼 문장을 바꿔 만든 보기" : "근거 문장을 선택하세요"), swapped && h("option", {value: "처음", selected: set === "처음"}, "처음 근거로 되돌리기"),
       Object.entries(groups).map(([g, fs]) => h("optgroup", {label: g}, fs.map(f => h("option", {value: f.id, selected: f.id === set}, f.text.slice(0, 80))))))); };
   const blank = v => Array.isArray(v) ? [blank(v[0])] : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== "sound_word" && k !== "photo" && k !== "harm").map(([k, x]) =>
     [k, k === "id" ? newId() : k === "correct" ? false : k === "play" ? x : k === "wrong" ? x : k === "items" ? x.slice(0, 3).map(blank) : ["source_section", "speaker", "image", "scene", "effect", "correct_index", "facts"].includes(k) ? structuredClone(x) : k === "labels" ? {} : k === "actions" ? [] : k === "clues" ? x.slice(0, 2).map((c, i) => ({...blank(c), spot: c.spot})) : k === "choices" && typeof x[0] === "object" ? [{...blank(x[0]), correct: true}, blank(x[0])] : k === "choices" ? ["", "", ""] : blank(x)])) : typeof v === "string" ? "" : v;
   function list(o, k, ctx, path) {
     const [title, min, max] = LIST[k], a = o[k];
-    return h("div.list", {}, h("h3", {}, title), k === "items" && h("p.note", {}, o.play === "sequence" ? "놓인 차례가 정답입니다. 직원에게는 앱이 섞어서 보여 줍니다. 차례가 바뀌어도 되는 일은 넣지 마세요. ‘먼저’, ‘1.’처럼 차례를 알려 주는 말도 빼세요." : "어긋나는 상황과 맞는 상황이 하나 이상씩 있어야 합니다. 차례는 앱이 섞습니다."), a.map((x, i) => {
+    return h("div.list", {}, h("h3", {}, title), k === "items" && h("p.note", {}, o.play === "sequence" ? "아래 순서가 정답이며 직원에게는 섞여서 표시됩니다. 순서가 바뀌어도 되는 작업과 ‘먼저’, ‘1.’ 같은 표현은 제외하세요." : "위반 상황과 정상 상황이 각각 1개 이상 필요합니다."), a.map((x, i) => {
       const p = `${path}/${i}`, inner = k === "rounds" ? x : ctx, plain = typeof x === "string", right = k === "choices" && (plain ? o.correct_index === i : x.correct);
       const radio = k === "choices" && h("label.check", {}, h("input", {type: "radio", name: "r" + path, checked: right, onchange: () => { if (plain) o.correct_index = i; else a.forEach(c => c.correct = c === x); mark(); draw(); }}), "옳은 선택");
       const cut = a.length > min && h("button.btn.small.danger", {type: "button", onclick: () => { a.splice(i, 1); drop(path, i); if (plain && k === "choices" && o.correct_index >= i && o.correct_index) o.correct_index--; mark(); draw(); }}, "빼기");
@@ -520,7 +520,7 @@ if (box) {
         for (const x of Object.keys(L)) if (!s.labels[x]) delete L[x];
         const used = Object.fromEntries([...(o.clues || o.items), ...(o.actions || [])].filter(c => c.spot).map((c, i) => [c.spot, c.name || `${o.play ? "항목" : "단서"} ${i + 1}`]));
         return [h("div.spots", {}, h("img", {src: url(o.scene), alt: s.about}), Object.entries(s.spots).map(([a, b]) => { const e = h("span" + (a in used ? ".used" : ""), {}, used[a] || b.name); e.style.left = b.pill[0] + "%"; e.style.top = b.pill[1] + "%"; return e; })),
-          Object.entries(s.labels).map(([a, b]) => { const id = "f" + ++n; return h("div.f", {}, h("label", {for: id}, `${b.name} (비워도 됨)`), h("input", {id, type: "text", maxlength: "24", value: L[a] || "", oninput: e => { e.target.value ? L[a] = e.target.value : delete L[a]; mark(); }})); })];
+          Object.entries(s.labels).map(([a, b]) => { const id = "f" + ++n; return h("div.f", {}, h("label", {for: id}, `${b.name} (선택)`), h("input", {id, type: "text", maxlength: "24", value: L[a] || "", oninput: e => { e.target.value ? L[a] = e.target.value : delete L[a]; mark(); }})); })];
       }
       const p = at(path, k);
       if (Array.isArray(o[k])) return list(o, k, ctx, p);
@@ -540,7 +540,7 @@ if (box) {
     todo(); wrongs(); scrollTo(0, y);
   }
   $("only").onchange = e => { box.classList.toggle("only", e.target.checked); if (e.target.checked) box.querySelectorAll(".part").forEach(d => d.open = true); };
-  /* ---- 빈칸을 하나씩 채우기: 어디를, 왜, 무엇을 써야 하는지 한 화면에 보여 준다 ---- */
+  /* ---- 빈칸을 차례로 입력: 어디를, 왜, 무엇을 써야 하는지 한 화면에 보여 준다 ---- */
   const HINT = {"title": "이야기의 제목을 씁니다.", "tagline": "직원이 처음 보는 표지 글입니다. 무슨 일이 벌어질지 한두 문장으로 씁니다.", "intro/caption": "이 컷의 때와 장소를 씁니다. 예: 오후 4시, 복도", "intro/line": "이 사람이 하는 말을 씁니다.",
     "rounds/when": "언제 벌어진 일인지 씁니다. 예: 작업 시작 전", "rounds/place": "직원이 가는 곳의 이름을 씁니다.", "rounds/order/line": "현장에서 처음 듣는 부탁이나 지시를 씁니다.",
     "rounds/clues/name": "그림에서 눌러 볼 물건의 이름을 짧게 씁니다.", "rounds/clues/detail": "그 물건을 눌렀을 때 보이는 모습을 씁니다. 아래 매뉴얼 문장이 지켜지지 않은 모습이면 좋습니다.", "rounds/clues/card": "이 단서로 알게 된 사실을 한 문장으로 씁니다.",
@@ -564,8 +564,8 @@ if (box) {
     const go = k => { i = k; i < list.length ? step() : end(); };
     function end() {
       const left = list.filter(c => bad(c) && !spare(c)), extra = list.filter(spare).length, photo = FL.photo_slots.filter(s => s.required && !pieceAt(s.path)?.photo).length; heading.textContent = "빈칸 채우기";
-      pane.replaceChildren(h("h3", {}, left.length ? `꼭 채울 칸이 ${left.length}개 남았습니다` : extra ? "꼭 채울 칸을 모두 채웠습니다" : "빈칸을 모두 채웠습니다"),
-        h("p", {}, left.length ? "넘어간 칸은 나중에 다시 채워도 됩니다. 꼭 채울 칸을 다 채워야 검수를 요청할 수 있습니다." : extra ? `비워 둔 칸이 ${extra}개 있습니다. 그대로 두려면 비운 부분을 빼고 만드세요. 뺀 부분은 직원에게 보이지 않습니다.` : photo ? `이제 꼭 필요한 사진 ${photo}장을 넣으면 됩니다.` : D.kind === "video" ? "저장한 뒤 대본을 끝까지 읽어 보세요." : "저장한 뒤 직원이 보는 화면으로 한 번 해 보세요."),
+      pane.replaceChildren(h("h3", {}, left.length ? `필수 항목 ${left.length}개 남았습니다` : extra ? "필수을 모두 채웠습니다" : "빈칸을 모두 채웠습니다"),
+        h("p", {}, left.length ? "필수 항목을 모두 입력해야 검수를 요청할 수 있습니다." : extra ? `비워 둔 칸이 ${extra}개 있습니다. 그대로 두려면 비운 부분을 빼고 만드세요. 뺀 부분은 직원에게 보이지 않습니다.` : photo ? `이제 꼭 필요한 사진 ${photo}장을 넣으면 됩니다.` : D.kind === "video" ? "저장한 뒤 대본을 끝까지 읽어 보세요." : "저장한 뒤 직원이 보는 화면으로 한 번 해 보세요."),
         h("div.row", {}, left.length ? h("button.btn.main", {type: "button", onclick: () => { list = left; go(0); }}, "남은 칸 채우기") : extra ? h("button.btn.main", {type: "button", onclick: async () => { changed = false; d.close(); await cutEmpty(); }}, "비운 부분 빼고 만들기") : photo ? h("button.btn.main", {type: "button", onclick: () => { opened.add(D.kind + "0"); d.close(); box.querySelector(".slot.need")?.scrollIntoView({block: "center"}); }}, "사진 칸으로 가기")
           : D.kind !== "video" && h("button.btn.main", {type: "button", onclick: async () => { const go = !dirty || await save(); changed = false; if (go) location.assign($("try").href); }}, "저장하고 해 보기"), h("button.btn", {type: "button", onclick: () => d.close()}, "편집 화면으로")));
       pane.querySelector(".btn").focus();
@@ -581,8 +581,8 @@ if (box) {
       heading.textContent = `빈칸 채우기 ${i + 1}/${list.length}`;
       const others = lines(near, p2).filter(([p, t]) => p !== c.path && t.trim()).slice(0, 8);
       pane.replaceChildren(h("progress", {max: list.length, value: i, "aria-label": "채운 칸"}), h("div.two", {},
-        h("div.stack", {}, h("h3", {}, pathName(c.path)), h("p", {}, h("b", {}, "쓸 내용 "), hint(c.path)), spare(c) ? h("p", {}, h("span.tag.soft", {}, "비워도 되는 칸"), " ", D.spare[c.path] + ".") : h("p", {}, h("span.tag.ask", {}, "꼭 채울 칸")),
-          h("p.note", {}, h("b", {}, v.trim() ? "고칠 까닭 " : "비어 있는 까닭 "), v.trim() ? bad(c) + "." : ai ? "로컬 AI가 쓸 만한 글을 만들지 못했습니다. 틀린 글을 넣는 대신 비워 두었습니다." : "AI 없이 만든 초안이라 매뉴얼 문장만 들어 있습니다. 이야기는 담당자가 정합니다."),
+        h("div.stack", {}, h("h3", {}, pathName(c.path)), h("p", {}, h("b", {}, "쓸 내용 "), hint(c.path)), spare(c) ? h("p", {}, h("span.tag.soft", {}, "선택"), " ", D.spare[c.path] + ".") : h("p", {}, h("span.tag.ask", {}, "필수")),
+          h("p.note", {}, h("b", {}, v.trim() ? "고칠 까닭 " : "비어 있는 까닭 "), v.trim() ? bad(c) + "." : ai ? "AI가 작성하지 못해 비워 둔 항목입니다." : "매뉴얼 문장만 입력된 초안입니다."),
           h("label", {for: "fill"}, LABEL[c.path.split("/").at(-1)] || "글", " ", count), input, why),
         h("div.stack.side", {}, art && h("div.spots", {}, h("img", {src: url(art), alt: images[art] || ""}), pin && (() => { const e = h("span.used", {}, spot.name || "여기"); e.style.left = pin.pill[0] + "%"; e.style.top = pin.pill[1] + "%"; return e; })()),
           proof.length > 0 && h("div.proof", {}, h("b", {}, "근거로 쓴 매뉴얼 문장"), proof.map(f => h("p", {}, `“${f.sentence}” `, h("small", {}, f.source_section)))),
@@ -596,10 +596,10 @@ if (box) {
   function todo() {
     const every = holes(), list = every.filter(c => !spare(c)), extra = every.length - list.length, by = {}; for (const c of list) { const p = c.path.split("/"), k = p.length > 3 ? 4 : 2, at = p.slice(0, D.kind === "game" ? k : 2).join("/"); (by[at] ||= []).push(c); }
     const loose = (C.rounds || []).flatMap((r, i) => (r.clues || r.items).map((c, j) => [c, `rounds/${i}/${r.clues ? "clues" : "items"}/${j}`])).filter(([c]) => c.spot === "");
-    $("todo").replaceChildren(...(!every.length ? [] : [h("section.box.next", {}, h("div.head", {}, h("h2", {}, list.length ? `꼭 채울 칸이 ${list.length}개 있습니다` : `비워도 되는 칸이 ${extra}개 있습니다`), h("button.btn.main", {type: "button", onclick: () => guide()}, "하나씩 채우기")),
-      extra > 0 && h("div.row", {}, h("p", {}, list.length ? `비워도 되는 칸도 ${extra}개 있습니다. 꼭 채울 칸만 채운 뒤 비운 부분을 빼고 만들 수 있습니다.` : "다 채우지 않아도 됩니다. 비운 부분을 빼고 만들 수 있습니다."), h("button.btn.small", {type: "button", disabled: list.length > 0, onclick: cutEmpty}, "비운 부분 빼고 만들기")),
+    $("todo").replaceChildren(...(!every.length ? [] : [h("section.box.next", {}, h("div.head", {}, h("h2", {}, list.length ? `필수 항목 ${list.length}개 있습니다` : `선택 항목 ${extra}개 있습니다`), h("button.btn.main", {type: "button", onclick: () => guide()}, "차례로 입력")),
+      extra > 0 && h("div.row", {}, h("p", {}, list.length ? `선택 항목 ${extra}개는 비워 두고 만들 수 있습니다.` : "다 채우지 않아도 됩니다. 비운 부분을 빼고 만들 수 있습니다."), h("button.btn.small", {type: "button", disabled: list.length > 0, onclick: cutEmpty}, "비운 부분 빼고 만들기")),
       h("ul.jump", {}, Object.entries(by).map(([k, cs]) => h("li", {}, h("button.link", {type: "button", onclick: () => guide(cs[0].path)}, pathName(k)), h("small", {}, cs.length > 1 || cs[0].path !== k ? cs.map(c => pathName(c.path.slice(k.length + 1) || c.path)).join(", ") : "")))))]),
-      ...(loose.length ? [h("section.box", {}, h("p", {}, h("b", {}, `그림 속 자리를 정하지 않은 단서 ${loose.length}개. `), "정하지 않으면 직원에게는 그림 옆 글자 카드로 보입니다. 그림에 어울리는 물건이 있으면 자리를 정해 주세요."), h("div.row", {}, loose.map(([c, p]) => h("button.link", {type: "button", onclick: () => jump(p)}, c.name || pathName(p)))))] : []));
+      ...(loose.length ? [h("section.box", {}, h("p", {}, h("b", {}, `그림 속 자리를 정하지 않은 단서 ${loose.length}개. `), "정하지 않으면 직원에게는 그림 옆 글자 카드로 보입니다. 그림에 어울리는 물건이 있으면 자리를 정하세요."), h("div.row", {}, loose.map(([c, p]) => h("button.link", {type: "button", onclick: () => jump(p)}, c.name || pathName(p)))))] : []));
   }
   const errors = $("errors");
   /* 남은 일을 한 번에 모두 보여 주고, 누르면 그 자리로 데려간다 */
@@ -612,11 +612,11 @@ if (box) {
   function showErrors(all, open = false) {
     const gap = all.filter(x => x.text.endsWith("채우지 않은 칸입니다.")), rest = all.filter(x => !gap.includes(x)), left = unchecked(), must = gap.filter(x => !D.spare[x.path]).length;
     const item = (text, go) => h("li", {}, h("button.link", {type: "button", onclick: go}, text)), rows = [
-      must > 0 && item(`꼭 채울 칸 ${must}개`, () => guide()), gap.length > must && item(`비워 둔 칸 ${gap.length - must}개. 채우거나 빼고 만들기`, () => $("todo").scrollIntoView({block: "center"})),
+      must > 0 && item(`필수 ${must}개`, () => guide()), gap.length > must && item(`비워 둔 칸 ${gap.length - must}개. 채우거나 빼고 만들기`, () => $("todo").scrollIntoView({block: "center"})),
       ...rest.map(x => item(x.text, () => jump(x.path))),
       ...(left ? open_().map(g => item(`답 확인: ${g.name}`, () => $("w-" + g.path.replaceAll("/", "-"))?.scrollIntoView({block: "center"}))) : [])].filter(Boolean);
     const total = must + (gap.length > must ? 1 : 0) + rest.length + left, was = errors.querySelector("details")?.open;
-    errors.className = rows.length ? "warn" : ""; errors.replaceChildren(...(rows.length ? [h("details", {open: open || was || rows.length < 4}, h("summary", {}, h("b", {}, `검수를 요청하기 전에 할 일 ${total}가지`)), h("p.note", {}, "누르면 그 자리로 갑니다."), h("ul.todo-list", {}, rows))] : []));
+    errors.className = rows.length ? "warn" : ""; errors.replaceChildren(...(rows.length ? [h("details", {open: open || was || rows.length < 4}, h("summary", {}, h("b", {}, `검수 요청 전 확인 사항 ${total}가지`)), h("p.note", {}, "누르면 그 자리로 갑니다."), h("ul.todo-list", {}, rows))] : []));
     return total;
   }
   async function save(trim = false) {
@@ -629,7 +629,7 @@ if (box) {
     const left = showErrors(a.errors); saved.textContent = left ? `저장했습니다. 검수를 요청하기 전에 할 일이 ${left}가지 있습니다.` : "저장했습니다. 검수를 요청할 수 있습니다."; todo(); wrongs();
     return true;
   }
-  const cutEmpty = async () => { if (await save(true)) { saved.textContent = "비운 부분을 빼고 저장했습니다. " + (showErrors(D.errors) ? "남은 일을 확인해 주세요." : "검수를 요청할 수 있습니다."); } };
+  const cutEmpty = async () => { if (await save(true)) { saved.textContent = "비운 부분을 빼고 저장했습니다. " + (showErrors(D.errors) ? "남은 일을 확인하세요." : "검수를 요청할 수 있습니다."); } };
   $("save").onclick = () => save();
   if ($("try")) $("try").onclick = async e => { if (!dirty) return; e.preventDefault(); if (await save()) location.assign(e.target.href); };
   document.querySelectorAll("form.more").forEach(f => f.addEventListener("submit", async e => { if (!dirty) return; e.preventDefault(); e.stopPropagation(); if (await save()) f.submit(); }));
@@ -642,4 +642,49 @@ if (box) {
     left: () => showErrors(D.errors),
     show: p => { box.querySelectorAll(".part").forEach(d => d.open = true); const key = p.split("/").slice(0, D.kind === "quiz" ? 2 : 4).join("/"), e = box.querySelector(`[data-path="${key}"]`); e?.scrollIntoView({block: "start"}); }};
   showErrors(D.errors); draw();
+}
+
+/* 상담: 새로 온 글과 차림표의 숫자를 다시 열지 않고 바꾼다. 저절로 묻는 것이라 로그인을 이어 가게 하지 않는다 */
+if (location.pathname === "/studio/admin") {
+  const talk = document.querySelector("[data-live=talk], [data-live=list]"), low = () => { const m = document.querySelector("[data-live=talk] .mail"); if (m) m.scrollTop = m.scrollHeight; };
+  const look = async () => {
+    if (!document.hidden && !document.querySelector("[data-asked]")) try {
+      const r = await fetch(location.pathname + location.search, {headers: {"X-Quiet": "1"}}), page = r.ok && !r.redirected && new DOMParser().parseFromString(await r.text(), "text/html");
+      if (page) document.querySelectorAll("[data-live]").forEach(o => { const n = page.querySelector(`[data-live=${o.dataset.live}]`); if (n && n.innerHTML !== o.innerHTML && !document.querySelector("[data-asked]")) { o.innerHTML = n.innerHTML; if (o.dataset.live === "talk") low(); } });
+    } catch { /* 다음 차례에 다시 묻는다 */ }
+    setTimeout(look, talk ? 3000 : 20000);
+  };
+  setTimeout(look, talk ? 3000 : 20000); low();
+}
+document.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target.matches?.("textarea[data-enter]")) { e.preventDefault(); if (e.target.value.trim()) e.target.form.requestSubmit(); } });
+/* 로고 미리 보기: 저장하기 전에 고치는 대로 보여 준다 */
+const brandForm = document.querySelector("#brand_form");
+if (brandForm) {
+  const f = brandForm.elements, logo = document.querySelector(".brand-see .logo"), slogan = document.querySelector(".brand-see small"); let src = brandForm.dataset.image || "";
+  const draw = () => {
+    const kids = []; if (f.show.value !== "text" && src) { const i = document.createElement("img"); i.src = src; i.alt = ""; kids.push(i); }
+    if (f.show.value !== "image" || !src) { const t = document.createElement("span"); t.textContent = f.name.value; kids.push(t); }
+    logo.replaceChildren(...kids); logo.className = `logo own ${f.font.value}`; logo.style.setProperty("color", f.color.value, "important"); slogan.textContent = f.slogan.value;
+  };
+  /* 서버가 저장할 때처럼 둘레의 투명한 여백을 걷어 낸다 */
+  const snug = async url => { try {
+    const i = new Image(); i.src = url; await i.decode(); const k = Math.min(1, 800 / Math.max(i.width, i.height)), c = document.createElement("canvas"), g = c.getContext("2d"), w = c.width = Math.max(1, Math.round(i.width * k)), hh = c.height = Math.max(1, Math.round(i.height * k)); g.drawImage(i, 0, 0, w, hh);
+    const a = g.getImageData(0, 0, w, hh).data; let l = w, t = hh, r = -1, b = -1; for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) if (a[(y * w + x) * 4 + 3]) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; b = y; }
+    if (r < 0) return url; const o = document.createElement("canvas"); o.width = r - l + 1; o.height = b - t + 1; o.getContext("2d").drawImage(c, -l, -t); return o.toDataURL(); } catch { return url; } };
+  brandForm.addEventListener("input", draw);
+  f.file.addEventListener("change", () => { const file = f.file.files[0]; if (!file) return; const r = new FileReader(); r.onload = async () => { src = await snug(r.result); if (f.show.value === "text") f.show.value = "both"; draw(); }; r.readAsDataURL(file); });
+  draw();
+}
+/* 홈 배너와 로그인 그림 미리 보기 */
+const bannerForm = document.querySelector("#banner_form");
+if (bannerForm) {
+  const f = bannerForm.elements, see = bannerForm.querySelector(".banner"), gate = bannerForm.querySelector(".gate-see"), pic = {home: bannerForm.dataset.home, gate: bannerForm.dataset.gate};
+  const draw = () => {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(f.back.value.slice(i, i + 2), 16)); see.style.background = f.back.value; see.classList.toggle("lit", r * .3 + g * .59 + b * .11 > 150);
+    see.querySelector("small").textContent = f.label.value || "새로 열린 교육"; see.querySelector("h4").textContent = f.title.value || "지금 할 교육 제목";
+    for (const [k, e] of [["home", see.querySelector("i")], ["gate", gate]]) { e.style.backgroundImage = `url("${pic[k]}")`; e.style.backgroundPosition = `50% ${f[k + "_at"].value}%`; }
+  };
+  bannerForm.addEventListener("input", draw);
+  for (const k of ["home", "gate"]) f[k].addEventListener("change", () => { const file = f[k].files[0]; if (!file) return; const r = new FileReader(); r.onload = () => { pic[k] = r.result; draw(); }; r.readAsDataURL(file); });
+  draw();
 }

@@ -1,0 +1,141 @@
+{% extends "studio_base.html" %}{% block title %}운영실{% endblock %}
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{ user.csrf }}">{% endmacro %}
+{% macro who(q) %}{{ '퇴사한 직원' if q.retired_at else q.name + ' (' + q.department + ')' }}{% endmacro %}
+{% block desk %}
+<h1>{{ {'home':'처리할 일','people':'직원 계정','mail':'쪽지','chat':'채팅과 상담','reads':'개정 확인 현황','board':'게시판','lounge':'휴게실 영상','settings':'설정'}.get(tab, '운영 기록') }}</h1>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if created %}<p class="warn" role="status">{{ created[0] }} 님의 임시 비밀번호: <code class="big">{{ created[1] }}</code><br>지금만 확인할 수 있습니다. 본인에게 전달하세요. 첫 로그인 시 변경합니다.{% if created[2] %}<br><b>이름과 부서가 같은 계정이 있습니다.</b> 중복 계정인지 확인하세요.{% endif %}</p>{% endif %}
+{% if incidents %}<details class="warn"><summary><b>최근 3일 안에 저장소(DB)가 멈춘 적이 있습니다.</b> 마지막 기록: {{ incidents[-1][0][5:16] }} {{ incidents[-1][1] }}</summary><ul>{% for at, text in incidents %}<li>{{ at[5:16] }} {{ text }}</li>{% endfor %}</ul><p>자주 되풀이되면 .runtime\main 폴더의 postgres.log와 guard.log를 프로그램 담당자에게 보여 주세요.</p></details>{% endif %}
+
+{% if tab == 'home' %}
+{% if signups or fresh or reported or stats.reports or not contact or not desks %}<section class="box next"><table class="sum"><tbody>
+{% if signups %}<tr><th>가입 신청</th><td><b>{{ signups|length }}건</b> <span class="note">{{ signups|map(attribute='name')|join(', ') }}</span></td><td><a href="{{ url_for('admin_home', tab='people') }}#signups">승인하기</a></td></tr>{% endif %}
+{% if fresh %}<tr><th>새 쪽지</th><td><b>{{ fresh }}명</b></td><td><a href="{{ url_for('admin_home', tab='mail') }}">읽기</a></td></tr>{% endif %}
+{% if reported %}<tr><th>신고된 채팅</th><td><b>{{ reported|length }}건</b></td><td><a href="{{ url_for('admin_home', tab='chat') }}">확인하기</a></td></tr>{% endif %}
+{% if stats.reports %}<tr><th>신고된 글</th><td><b>{{ stats.reports }}건</b></td><td><a href="{{ url_for('admin_home', tab='board') }}">확인하기</a></td></tr>{% endif %}
+{% if not desks %}<tr><th>상담 담당자</th><td><b>정하지 않음</b> <span class="note">정하면 직원이 상담할 수 있음</span></td><td><a href="{{ url_for('admin_home', tab='chat') }}">정하기</a></td></tr>{% endif %}
+{% if not contact %}<tr><th>비상 연락처</th><td><b>비어 있음</b> <span class="note">직원 화면의 119 안내에 표시</span></td><td><a href="{{ url_for('admin_home', tab='settings') }}#contact">입력하기</a></td></tr>{% endif %}
+</tbody></table></section>{% else %}<section class="box"><p>지금 처리할 일이 없습니다.</p></section>{% endif %}
+<section class="box"><h2>현황</h2><table class="sum"><tbody>
+<tr><th>재직 계정</th><td>{{ stats.people }}명 <span class="note">직원 {{ stats.employees }}명, 최근 하루 접속 {{ stats.online }}명</span></td><td><a href="{{ url_for('admin_home', tab='people') }}">계정 관리</a></td></tr>
+<tr><th>최근 7일 게시판</th><td>새 글 {{ stats.week_posts }}개, 답글 {{ stats.week_replies }}개{% if stats.hidden %} <span class="note">가린 글 {{ stats.hidden }}개</span>{% endif %}</td><td><a href="{{ url_for('admin_home', tab='board') }}#posts">글 관리</a></td></tr>
+{% if contact %}<tr><th>비상 연락처</th><td>{{ contact }}</td><td><a href="{{ url_for('admin_home', tab='settings') }}#contact">고치기</a></td></tr>{% endif %}
+<tr><th>교육 자료</th><td>매뉴얼, 게임, 퀴즈, 영상</td><td><a href="{{ url_for('new_manual') }}">새 매뉴얼</a>&ensp;<a href="{{ url_for('admin_content') }}">목록</a></td></tr>
+</tbody></table></section>
+<div class="twocol">
+<section class="box"><h2>공지 쓰기</h2><form method="post" action="{{ url_for('post_notice') }}" class="stack">{{ csrf() }}
+<input type="text" name="title" maxlength="80" required placeholder="제목" aria-label="공지 제목"><textarea name="body" rows="4" maxlength="2000" required placeholder="내용" aria-label="공지 내용"></textarea><div><button class="btn main small">올리기</button></div></form></section>
+<section class="box"><div class="head"><h2>최근 기록</h2><a href="{{ url_for('admin_home', tab='log') }}">전체</a></div><ul class="feed">{% for e in events %}<li><time>{{ e.at.strftime('%m.%d %H:%M') }}</time>{{ e.name or '시작 절차' }}, {{ e.action }} <span class="note">{{ e.target }}</span></li>{% else %}<li class="note">아직 기록이 없습니다.</li>{% endfor %}</ul></section>
+</div>
+
+{% elif tab == 'people' %}
+<section class="box{{ ' next' if signups }}" id="signups"><h2>가입 신청 {% if signups %}<span class="hot">{{ signups|length }}</span>{% endif %}</h2>
+{% if signups %}<p class="note">본인 확인 후 승인하세요.</p>
+<div class="table"><table><thead><tr><th>신청</th><th>이름</th><th>부서</th><th>아이디</th><th>남긴 말</th><th></th></tr></thead><tbody>{% for s in signups %}<tr><td>{{ s.created_at.strftime('%m.%d %H:%M') }}</td><td><b>{{ s.name }}</b></td><td>{{ s.department }}</td><td><code>{{ s.login }}</code></td><td>{{ s.note or '-' }}</td>
+<td class="act"><form method="post" class="row nowrap">{{ csrf() }}<select name="role" aria-label="{{ s.name }} 역할" class="mini">{% for k, v in ROLES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select><button class="btn small main" formaction="{{ url_for('decide_signup', sid=s.id, action='approve') }}">승인</button><button class="btn small danger" formaction="{{ url_for('decide_signup', sid=s.id, action='reject') }}" data-sure="정말 반려">반려</button></form></td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="note">기다리는 신청이 없습니다.</p>{% endif %}</section>
+<section class="box"><div class="head"><h2>계정 {{ users|rejectattr('retired_at')|list|length }}명</h2><form method="get" class="row" role="search"><input type="hidden" name="tab" value="people"><input type="search" name="q" value="{{ q }}" placeholder="이름, 부서, 아이디" aria-label="계정 찾기" class="mid"><button class="btn small">찾기</button>{% if q %}<a href="{{ url_for('admin_home', tab='people') }}">모두 보기</a>{% endif %}</form></div>
+<details class="add"{% if error %} open{% endif %}><summary class="btn small">계정 만들기</summary><form method="post" action="{{ url_for('add_person') }}" class="cols">{{ csrf() }}
+<div><label for="name">이름 (실명)</label><input id="name" name="name" type="text" required maxlength="40"></div><div><label for="department">부서</label><input id="department" name="department" type="text" required maxlength="40"></div>
+<div><label for="login">아이디</label><input id="login" name="login" type="text" required pattern="[a-z0-9][a-z0-9._\-]{2,39}" autocapitalize="none"></div>
+<div><label for="role">역할</label><select id="role" name="role">{% for k, v in ROLES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div><button class="btn main">만들기 (임시 비밀번호 발급)</button></form></details>
+<div class="table"><table><thead><tr><th>이름</th><th>부서</th><th>역할</th><th>아이디</th><th></th></tr></thead><tbody>{% for p in users %}<tr class="{{ 'gone' if p.retired_at }}"><td><b>{{ p.name }}</b>{% if p.twin and not p.retired_at %}({{ p.twin }}){% endif %}</td><td>{{ p.department }}</td><td>{{ ROLES[p.role] }}</td><td><code>{{ p.login }}</code></td><td class="act">{% if p.retired_at %}{{ p.retired_at.strftime('%Y-%m-%d') }} 퇴사{% else %}<form method="post" class="row nowrap">{{ csrf() }}{% if p.role != 'admin' %}<a class="btn small" href="{{ url_for('admin_home', tab='mail', with=p.id) }}">쪽지</a>{% endif %}<button class="btn small" formaction="{{ url_for('change_person', uid=p.id, action='reset') }}" data-sure="정말 재설정">비밀번호 재설정</button>{% if p.id != user.id %}<button class="btn small danger" formaction="{{ url_for('change_person', uid=p.id, action='retire') }}" data-sure="정말 퇴사 처리">퇴사</button>{% endif %}</form>{% endif %}</td></tr>{% else %}<tr><td colspan="5">맞는 계정이 없습니다.</td></tr>{% endfor %}</tbody></table></div>
+<p class="note">퇴사 처리 시 즉시 로그아웃되며, 작성한 글은 ‘퇴사한 직원’으로 표시됩니다. 교육 ‘완료’ 표시는 안전 교육 이수 증빙이 아닙니다.</p></section>
+
+{% elif tab == 'mail' %}
+{% if talk %}{% set w = talk.who %}{% set can = not w.retired_at and w.role != 'admin' %}
+<p><a href="{{ url_for('admin_home', tab='mail') }}">쪽지 목록</a></p>
+<section class="box"><div class="head"><h2>{{ w.name }}{% if w.twin and not w.retired_at %}({{ w.twin }}){% endif %} <small>{{ w.department }}{% if w.retired_at %}, 퇴사{% endif %}</small></h2></div>
+<div data-live="talk">{% if talk.rows %}<ol class="mail">{% for m in talk.rows %}<li{% if m.from_office %} class="by-me"{% endif %}{% if loop.last %} id="last"{% endif %}><p>{{ m.body }}</p><small>{{ m.author if m.from_office else w.name }}, {{ m.at.strftime('%m.%d %H:%M') }}{% if m.from_office %}, {% if m.read_at %}{{ m.read_at.strftime('%m.%d %H:%M') }} 읽음{% else %}<span class="late">안 읽음</span>{% endif %}{% endif %}</small>{% if m.from_office and not m.read_at %}<form method="post" action="{{ url_for('withdraw_message', mid=m.id) }}">{{ csrf() }}<button class="link" data-sure="정말 취소">보내기 취소</button></form>{% endif %}</li>{% endfor %}</ol>{% else %}<p class="note">주고받은 쪽지가 없습니다.</p>{% endif %}</div>
+{% if can %}<form method="post" action="{{ url_for('send_message') }}" class="stack">{{ csrf() }}<input type="hidden" name="with" value="{{ w.id }}"><input type="hidden" name="to" value="user:{{ w.id }}"><textarea name="body" rows="3" maxlength="2000" required placeholder="내용 (Enter 보내기, Shift+Enter 줄 바꿈)" aria-label="쪽지 내용" data-enter autofocus>{{ draft.get('body', '') }}</textarea><div><button class="btn main small">보내기</button></div></form>{% else %}<p class="note">{{ '퇴사한 직원에게는' if w.retired_at else '운영자에게는' }} 쪽지를 보낼 수 없습니다.</p>{% endif %}</section>
+{% else %}
+{% if request.args.get('sent') %}<p class="warn" role="status">{{ request.args.get('sent')|int }}명에게 보냈습니다.</p>{% endif %}
+<section class="box"><h2>쪽지 쓰기</h2><form method="post" action="{{ url_for('send_message') }}" class="stack">{{ csrf() }}{% set to = draft.get('to', '') %}
+<select name="to" required aria-label="받는 사람"><option value="">받는 사람 선택</option><option value="all"{% if to == 'all' %} selected{% endif %}>전 직원 ({{ people|length }}명)</option>
+{% for dept, L in people|groupby('department') %}<optgroup label="{{ dept }}"><option value="dept:{{ dept }}"{% if to == 'dept:' ~ dept %} selected{% endif %}>{{ dept }} 전체 ({{ L|length }}명)</option>{% for p in L %}<option value="user:{{ p.id }}"{% if to == 'user:' ~ p.id %} selected{% endif %}>{{ p.name }}, {{ p.login }}</option>{% endfor %}</optgroup>{% endfor %}</select>
+<textarea name="body" rows="4" maxlength="2000" required placeholder="내용" aria-label="쪽지 내용">{{ draft.get('body', '') }}</textarea><div><button class="btn main small">보내기</button></div></form>
+<p class="note">여러 명에게 보내도 각자 따로 받습니다. 답장은 모든 운영자가 볼 수 있습니다.</p></section>
+<section class="box" data-live="list"><h2>주고받은 쪽지</h2>{% if threads %}<div class="table"><table><thead><tr><th>직원</th><th>부서</th><th>마지막 쪽지</th><th>시각</th><th>상태</th></tr></thead><tbody>{% for t in threads %}<tr><td><a href="{{ url_for('admin_home', tab='mail', with=t.person_id) }}#last">{{ t.name }}{% if t.twin and not t.retired_at %}({{ t.twin }}){% endif %}</a></td><td>{{ t.department }}</td><td>{{ '보냄: ' if t.from_office else '받음: ' }}{{ t.body|truncate(50) }}</td><td>{{ t.at.strftime('%m.%d %H:%M') }}</td><td>{% if t.fresh %}<b class="late">새 쪽지 {{ t.fresh }}</b>{% elif not t.from_office %}확인함{% elif t.read_at %}읽음{% else %}<span class="late">안 읽음</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="note">주고받은 쪽지가 없습니다.</p>{% endif %}</section>
+{% endif %}
+{% elif tab == 'chat' %}
+{% if reported %}<section class="box next"><h2>신고된 글 <span class="hot">{{ reported|length }}</span></h2><div class="table"><table><thead><tr><th>종류</th><th>글쓴이</th><th>내용</th><th>신고</th><th></th></tr></thead><tbody>{% for m in reported %}<tr><td>{{ {'group':'단체방','direct':'1:1','desk':'상담'}[m.kind] }}</td><td>{{ who(m) }}</td><td class="pre">{{ m.body }}</td><td>{{ m.reasons|join(', ') }} ({{ m.n }}명)</td><td class="act"><form method="post" class="row nowrap">{{ csrf() }}<button class="btn small danger" formaction="{{ url_for('chat_judge', mid=m.id, action='delete') }}" data-sure="정말 삭제">삭제</button><button class="btn small" formaction="{{ url_for('chat_judge', mid=m.id, action='dismiss') }}">문제없음</button>{% if m.kind == 'group' %}<button class="btn small danger" formaction="{{ url_for('chat_shut', rid=m.room_id) }}" data-sure="정말 방 닫기">방 닫기</button>{% endif %}</form></td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+{% macro pick(part, label) %}<tr><th>{{ label }}</th><td><input type="hidden" name="part" value="{{ part }}"><select name="who" aria-label="{{ label }} 담당자"><option value="0">{{ '기본 담당자' if part else '정하지 않음' }}</option>{% for p in staff %}<option value="{{ p.id }}"{% if desks.get(part) == p.id %} selected{% endif %}>{{ p.name }}, {{ p.department }} ({{ p.login }})</option>{% endfor %}</select></td></tr>{% endmacro %}
+<section class="box{{ ' next' if not desks }}"><h2>상담 담당자</h2><p class="note">직원이 ‘실시간 상담’을 누르면 여기서 정한 사람과 1:1로 연결됩니다. 담당자는 직원 화면의 ‘채팅’에서 답합니다.</p>
+<form method="post" action="{{ url_for('chat_desks') }}" class="stack">{{ csrf() }}<table class="sum"><tbody>{{ pick('', '기본 담당자') }}{% for d in parts %}{{ pick(d, d) }}{% endfor %}</tbody></table><div><button class="btn small main">저장</button></div></form></section>
+<section class="box"><h2>여는 시간</h2>
+{% for k, name in [('desk','실시간 상담'),('chat','직원 채팅')] %}{% set H = hours[k] %}<form method="post" action="{{ url_for('chat_hours', kind=k) }}" class="hours">{{ csrf() }}<b>{{ name }}</b> <span class="note">{{ H.text }}{% if not H.open %}, 지금은 닫힘{% endif %}</span>
+<div class="row"><label><input type="radio" name="always" value="1"{% if H.always %} checked{% endif %}> 24시간</label><label><input type="radio" name="always" value="0"{% if not H.always %} checked{% endif %}> 시간 지정</label></div>
+<div class="row pick">{% for d in '월화수목금토일' %}<label><input type="checkbox" name="days" value="{{ loop.index0 }}"{% if loop.index0 in H.days %} checked{% endif %}> {{ d }}</label>{% endfor %}<input type="time" name="from" value="{{ H['from'] }}" aria-label="{{ name }} 여는 시각"> ~ <input type="time" name="to" value="{{ H.to }}" aria-label="{{ name }} 닫는 시각"></div><div><button class="btn small">저장</button></div></form>{% endfor %}
+<p class="note">상담 시간이 아니어도 직원은 글을 남길 수 있습니다. 직원 채팅은 닫힌 동안 읽기만 됩니다. AI 질문은 늘 열려 있습니다.</p></section>
+<section class="box"><h2>이용 현황</h2><p>단체방 {{ totals.groups }}개, 1:1 대화 {{ totals.directs }}개, 상담 {{ totals.desks }}개</p><p class="note">방 이름과 대화는 초대된 사람만 볼 수 있습니다. 운영자는 신고된 글만 확인합니다.</p></section>
+{% elif tab == 'reads' %}
+{% for r in reads %}<section class="box"><div class="head"><h2>{{ r.title }} v{{ r.version }}</h2><span class="note">{{ r.published_at.strftime('%Y-%m-%d') }} 공개</span></div>
+<p>{% if r.change_note %}{{ r.change_note }}. {% endif %}확인 {{ r.done }}명 / 대상 {{ r.people|length }}명{% if r.done < r.people|length %}, <b class="late">미확인 {{ r.people|length - r.done }}명</b>{% endif %}</p>
+{% if r.revising %}<p class="note">다음 개정본을 준비하고 있어 직원 화면에는 이 소식이 표시되지 않습니다.</p>{% endif %}
+<div class="table"><table><thead><tr><th>이름</th><th>부서</th><th>아이디</th><th>확인</th></tr></thead><tbody>{% for p in r.people %}<tr><td>{{ p.name }}</td><td>{{ p.department }}</td><td>{{ p.login }}</td><td>{% if p.at %}{{ p.at.strftime('%m.%d %H:%M') }}{% else %}<span class="late">미확인</span>{% endif %}</td></tr>{% else %}<tr><td colspan="4">대상 직원이 없습니다.</td></tr>{% endfor %}</tbody></table></div></section>
+{% else %}<section class="box"><p class="note">공개된 매뉴얼 개정본이 없습니다. 개정본을 공개하면 직원별 확인 여부가 표시됩니다.</p></section>{% endfor %}
+{% elif tab == 'lounge' %}
+<section class="box"><h2>새 영상 올리기</h2><form method="post" action="{{ url_for('lounge_add') }}" enctype="multipart/form-data" class="stack">{{ csrf() }}
+<label for="lt">영상 이름</label><input id="lt" type="text" name="title" maxlength="80" required placeholder="예: 겨울철 미끄럼 사고 예방">
+<label for="la">짧은 설명 (선택)</label><input id="la" type="text" name="about" maxlength="300" placeholder="직원 화면에서 영상 아래에 보입니다">
+<label for="lf">영상 파일 (MP4 또는 WEBM, 200MB까지)</label><input id="lf" type="file" name="file" accept="video/mp4,video/webm,.mp4,.webm" required>
+<div><button class="btn main small">올리기</button></div></form><p class="note">등록 즉시 직원에게 공개됩니다.</p></section>
+<section class="box"><h2>직원에게 보이는 영상 {{ lounge|rejectattr('hidden')|list|length }}개</h2>
+{% for v in lounge %}<article class="lounge-item{{ ' off' if v.hidden }}" id="v{{ v.id }}"><video controls preload="metadata" src="{{ url_for('lounge_media', vid=v.id) }}"></video>
+<div class="stack"><div class="row">{% if v.hidden %}<b class="state wait">가려짐</b>{% else %}<b class="state live">보이는 중</b>{% endif %}<span class="note">{{ v.by_name or '' }} {{ v.created_at.strftime('%Y-%m-%d') }}</span></div>
+<form method="post" action="{{ url_for('lounge_change', vid=v.id) }}" class="stack">{{ csrf() }}<input type="hidden" name="action" value="save"><input type="text" name="title" value="{{ v.title }}" maxlength="80" required aria-label="영상 이름"><input type="text" name="about" value="{{ v.about }}" maxlength="300" placeholder="짧은 설명" aria-label="설명"><div><button class="btn small">이름·설명 저장</button></div></form>
+<form method="post" action="{{ url_for('lounge_change', vid=v.id) }}" enctype="multipart/form-data" class="row">{{ csrf() }}<input type="hidden" name="action" value="replace"><input type="file" name="file" accept="video/mp4,video/webm,.mp4,.webm" required aria-label="바꿀 영상 파일"><button class="btn small">다른 영상으로 바꾸기</button></form>
+<form method="post" action="{{ url_for('lounge_change', vid=v.id) }}" class="row">{{ csrf() }}{% if not loop.first %}<button class="btn small" name="action" value="up">앞으로</button>{% endif %}{% if not loop.last %}<button class="btn small" name="action" value="down">뒤로</button>{% endif %}
+{% if v.hidden %}<button class="btn small" name="action" value="show">다시 보이기</button>{% else %}<button class="btn small" name="action" value="hide">가리기</button>{% endif %}<button class="btn small danger" name="action" value="delete" data-sure="정말 지우기 (되돌릴 수 없음)">지우기</button></form></div></article>
+{% else %}<p class="note">등록된 영상이 없습니다.</p>{% endfor %}</section>
+<section class="box"><h2>매뉴얼로 만든 자막 영상 {{ films|length }}개</h2><p class="note">내리려면 영상 화면에서 ‘공개 중단’을 누르세요.</p>
+<ul class="files">{% for f in films %}<li><a href="{{ url_for('show_course', cid=f.id) }}">{{ f.title }}</a><span class="note">{{ f.manual_title }}</span></li>{% else %}<li class="note">없습니다.</li>{% endfor %}</ul></section>
+{% elif tab == 'board' %}
+<section class="box"><h2>신고된 글과 가린 글 {% if queue %}<span class="hot">{{ queue|length }}</span>{% endif %}</h2>
+{% for q in queue %}<article class="post"><div class="row"><span class="bd-tag c-{{ q.category }}">{{ {'notice':'공지','ask':'질문','free':'자유','tip':'업무 팁'}[q.category] if q.title else '답글' }}</span><b>{{ who(q) }}</b><span class="note">{{ q.login }}, {{ q.created_at.strftime('%Y-%m-%d %H:%M') }}</span>{% if q.hidden_at %}<b class="state wait">가려짐</b>{% endif %}</div>
+{% if q.title %}<h3>{{ q.title }}</h3>{% endif %}<p class="pre clip">{{ q.body }}</p>{% if q.open %}<p class="flag">신고 {{ q.open }}건: {{ q.reasons|join(', ') }}</p>{% endif %}
+<form method="post" action="{{ url_for('moderate', pid=q.id) }}" class="row">{{ csrf() }}<input type="text" name="note" maxlength="500" placeholder="처리 이유 (선택)" aria-label="처리 이유" class="mid">
+{% if q.hidden_at %}<button class="btn small" name="action" value="restore">다시 보이기</button>{% else %}<button class="btn small main" name="action" value="hide">가리기</button><button class="btn small" name="action" value="dismiss">문제없음</button>{% endif %}<button class="btn small danger" name="action" value="delete" data-sure="정말 지우기">지우기</button></form></article>
+{% else %}<p class="note">처리할 신고가 없습니다.</p>{% endfor %}</section>
+<section class="box" id="posts"><div class="head"><h2>최근 글</h2><form method="get" action="{{ url_for('admin_home', tab='board') }}" class="row"><input type="search" name="q" value="{{ q }}" placeholder="제목, 내용, 이름" aria-label="글 찾기"><button class="btn small">찾기</button>{% if q %}<a class="btn small" href="{{ url_for('admin_home', tab='board') }}#posts">모두 보기</a>{% endif %}</form></div>
+<table><thead><tr><th>분류</th><th>글</th><th>글쓴이</th><th>날짜</th><th></th></tr></thead><tbody>{% for p in posts %}<tr>
+<td><span class="bd-tag{{ ' c-notice' if p.category == 'notice' and not p.parent_id }}">{{ '답글' if p.parent_id else {'notice':'공지','ask':'질문','free':'자유','tip':'업무 팁'}[p.category] }}</span></td>
+<td>{% if p.parent_id %}<span class="note">{{ p.parent_title }}</span>{% else %}<b>{{ p.title }}</b>{% if p.replies %}<i class="re">[{{ p.replies }}]</i>{% endif %}{% endif %}{% if p.hidden_at %} <span class="state wait">가려짐</span>{% endif %}<p class="note clip">{{ p.body }}</p></td>
+<td>{{ p.name }}<br><span class="note">{{ p.department }}</span></td><td class="note">{{ p.created_at.strftime('%m.%d %H:%M') }}</td>
+<td class="act"><form method="post" action="{{ url_for('moderate', pid=p.id) }}" class="row nowrap">{{ csrf() }}<input type="hidden" name="note" value="운영실 글 목록에서">{% if p.hidden_at %}<button class="btn small" name="action" value="restore">다시 보이기</button>{% else %}<button class="btn small" name="action" value="hide">가리기</button>{% endif %}<button class="btn small danger" name="action" value="delete" data-sure="정말 지우기">지우기</button></form></td></tr>
+{% else %}<tr><td colspan="5" class="note">{{ '찾는 글이 없습니다.' if q else '아직 글이 없습니다.' }}</td></tr>{% endfor %}</tbody></table></section>
+<div class="twocol">
+<section class="box"><h2>공지 올리기</h2><form method="post" action="{{ url_for('post_notice') }}" class="stack">{{ csrf() }}<label for="nt">제목</label><input id="nt" type="text" name="title" maxlength="80" required><label for="nb">내용</label><textarea id="nb" name="body" rows="4" maxlength="2000" required></textarea><div><button class="btn main small">공지 올리기</button></div></form></section>
+<section class="box"><h2>올린 공지</h2><ul class="feed">{% for n in notices %}<li class="row between"><div><b>{{ n.title }}</b> <span class="note">{{ n.created_at.strftime('%m.%d') }} {{ n.name }}</span>{% if n.hidden_at %} <b class="state wait">가려짐</b>{% endif %}</div>
+<form method="post" action="{{ url_for('moderate', pid=n.id) }}">{{ csrf() }}<input type="hidden" name="note" value="공지 내림"><button class="btn small danger" name="action" value="delete" data-sure="정말 내리기">내리기</button></form></li>{% else %}<li class="note">올린 공지가 없습니다.</li>{% endfor %}</ul></section>
+</div>
+
+{% elif tab == 'settings' %}{% from "logo.html" import logo with context %}{% set b = brand if not draft.get('font') else dict(brand, name=draft.name, slogan=draft.slogan, color=draft.color, font=draft.font, show=draft.show) %}
+{% set n = brand.banner %}{% set first = url_for('static', filename='art/team.webp') %}
+<section class="box" id="banner"><h2>홈 배너와 로그인 그림</h2><p class="note">직원 홈 맨 위의 큰 배너와 로그인 화면의 그림을 바꿉니다.</p>
+<form method="post" action="{{ url_for('set_banner') }}" enctype="multipart/form-data" class="stack" id="banner_form" data-first="{{ first }}" data-home="{{ url_for('home_image', v=n.home) if n.home else first }}" data-gate="{{ url_for('gate_image', v=n.gate) if n.gate else first }}">{{ csrf() }}
+<h3>홈 배너</h3><div class="banner" aria-label="홈 배너 미리 보기"><div><small></small><h4></h4><b>시작하기</b></div><i></i></div>
+<label>그림 (JPG, PNG, WEBP, 15MB까지) <input type="file" name="home" accept="image/png,image/jpeg,image/webp"></label><label>그림에서 보일 높이 <input type="range" name="home_at" min="0" max="100" value="{{ n.home_at }}"></label>
+<div class="row"><label>작은 글 <input type="text" name="label" maxlength="16" value="{{ n.label }}" placeholder="예: 안전 교육"></label><label class="grow">큰 글 <input type="text" name="title" maxlength="30" value="{{ n.title }}" placeholder="예: 오늘도 안전하게 일합시다"></label><label>바탕색 <input type="color" name="back" value="{{ n.back }}"></label></div>
+<p class="note">글을 비우면 직원마다 지금 할 교육의 제목이 자동으로 나옵니다.</p>
+<h3>로그인 화면</h3><div class="gate-see" aria-label="로그인 그림 미리 보기"></div>
+<label>그림 (JPG, PNG, WEBP, 15MB까지) <input type="file" name="gate" accept="image/png,image/jpeg,image/webp"></label><label>그림에서 보일 높이 <input type="range" name="gate_at" min="0" max="100" value="{{ n.gate_at }}"></label>
+<div class="row"><button class="btn small main">저장</button><button class="btn small" name="action" value="reset" formnovalidate data-sure="처음 배너로 되돌리기">처음 모양으로</button></div></form></section>
+<section class="box" id="brand"><h2>로고</h2><p class="note">로그인 화면, 직원 홈, 브라우저 탭, 이동할 때 타는 차의 번호판에 쓰입니다.</p>
+<div class="brand-see" aria-label="미리 보기"><span class="logo own {{ b.font }}">{{ logo(b) }}</span><small>{{ b.slogan }}</small></div>
+<form method="post" action="{{ url_for('set_brand') }}" enctype="multipart/form-data" class="stack" id="brand_form"{% if brand.image %} data-image="{{ url_for('brand_image', v=brand.image) }}"{% endif %}>{{ csrf() }}
+<label>이름 <input type="text" name="name" maxlength="12" required value="{{ b.name }}"></label><label>소개 문구 (비워도 됩니다) <input type="text" name="slogan" maxlength="30" value="{{ b.slogan }}"></label>
+<div class="row"><label>글자색 <input type="color" name="color" value="{{ b.color }}"></label><label>글자체 <select name="font">{% for k, v in FONTS.items() %}<option value="{{ k }}"{% if b.font == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label><label>모양 <select name="show">{% for k, v in SHOWS.items() %}<option value="{{ k }}"{% if b.show == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label></div>
+<label>로고 그림 (PNG, JPG, WEBP, 3MB까지. 배경이 투명한 PNG가 잘 어울립니다) <input type="file" name="file" accept="image/png,image/jpeg,image/webp"></label>
+<div class="row"><button class="btn small main">저장</button><button class="btn small" name="action" value="reset" formnovalidate data-sure="처음 로고로 되돌리기">처음 모양으로</button></div></form></section>
+<section class="box{{ ' next' if not contact }}" id="contact"><h2>비상 연락처</h2>
+<p>직원 화면의 ‘다쳤거나 위험해요’에서 119 안내와 함께 표시됩니다.</p>
+<form method="post" class="row" action="{{ url_for('set_contact') }}">{{ csrf() }}<input id="contact_text" name="contact" type="text" maxlength="300" value="{{ contact }}" placeholder="예: 안전 담당 내선 0000" aria-label="비상 연락처" class="grow"><button class="btn{{ ' main' if not contact }}">저장</button></form>
+<p class="row"><a href="{{ url_for('aid_card') }}">119 안내문 인쇄</a>{% if told %}<span class="note">마지막 변경: {{ told.name }}, {{ told.at.strftime('%Y-%m-%d %H:%M') }}</span>{% endif %}</p></section>
+<section class="box"><h2>게시판, 쪽지, 채팅 보관 기간</h2><form method="post" action="{{ url_for('retention') }}" class="row">{{ csrf() }}<input id="days" class="short" name="days" type="number" min="30" max="3650" value="{{ days }}" required aria-label="보관 날수"><span>일</span><button class="btn" data-sure="기간이 지난 글을 지우고 바꾸기">바꾸기</button></form>
+<p class="note">기간이 지나면 답글과 함께 삭제됩니다. 공지는 제외되며, 최근 답글이 있으면 그 답글 기준으로 보관합니다. 쪽지와 채팅은 보낸 날부터 셉니다. AI 질문은 저장하지 않습니다.</p></section>
+
+{% else %}
+<section class="box"><p class="note">최근 100건</p><div class="table"><table class="log"><thead><tr><th>때</th><th>한 사람</th><th>한 일</th><th>대상</th><th>이유</th></tr></thead><tbody>{% for e in events %}<tr><td>{{ e.at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ e.name or '시작 절차' }}</td><td>{{ e.action }}</td><td>{{ e.target }}</td><td>{{ e.note }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endif %}
+{% endblock %}

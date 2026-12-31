@@ -1,6 +1,6 @@
 {% extends "studio_base.html" %}{% block title %}촬영 목록{% endblock %}
 {% block desk %}<h1>촬영 목록</h1><p>{{ title }}</p>
 <div class="row noprint"><button class="btn main" id="print" type="button">인쇄하기</button><a class="btn" href="{{ url_for('photo_list', cid=c.id, file=1) }}">글 파일로 저장</a><a class="btn" href="{{ url_for('show_course', cid=c.id) }}">편집 화면으로</a></div>
-<ol class="shots">{% for x in slots %}<li><span class="box-mark" aria-label="{{ '넣음' if x.done else '아직 없음' }}">{{ '✓' if x.done }}</span><div><b>{{ x.where }}. {{ x.what }}</b><p>{{ x.how }}</p></div><span>{{ '필수' if x.required else '선택' }}{{ ', 다시 찍기' if x.again and not x.done }}</span></li>{% else %}<li>사진 칸이 없습니다.</li>{% endfor %}</ol>
+<ol class="shots">{% for x in slots %}<li><span class="box-mark" aria-label="{{ '넣음' if x.done else '아직 없음' }}">{{ '확인' if x.done }}</span><div><b>{{ x.where }}. {{ x.what }}</b><p>{{ x.how }}</p></div><span>{{ '필수' if x.required else '선택' }}{{ ', 다시 찍기' if x.again and not x.done }}</span></li>{% else %}<li>사진 칸이 없습니다.</li>{% endfor %}</ol>
 <p class="note">얼굴, 이름표, 고객 정보가 찍히지 않게 해 주세요. 작업 중인 설비에 가까이 가야 하면 먼저 담당자에게 물어보세요.</p>
 {% endblock %}

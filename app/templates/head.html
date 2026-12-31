@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block title %}첫출근{% endblock %}</title>
-<link rel="icon" href="{{ url_for('static', filename='art/face_rookie.webp') }}">
+<title>{% block title %}{{ brand.name }}{% endblock %}</title>
+<link rel="icon" href="{{ url_for('brand_image', v=brand.image) if brand.show != 'text' and brand.image and 0.6 < brand.wide < 1.7 else url_for('static', filename='art/face_rookie.webp') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='base.css') }}">
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='game.css') }}">{% endblock %}
+<link rel="stylesheet" href="{{ url_for('static', filename='office.css') }}">
+<link rel="stylesheet" href="{{ url_for('brand_css', v=brand_stamp) }}">
 </head><body data-help="{{ AID }}"{% block body %}{% endblock %}>{% block main %}{% endblock %}</body></html>

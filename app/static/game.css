@@ -243,3 +243,288 @@ dialog>header .nav{white-space:nowrap;flex:none}.dock .nav{max-width:15em;overfl
 .book{margin:0;padding:4px 14px;font-size:14px;color:var(--ink)}
 .cellbox{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;background:#fff;border:2px solid #a3a8bd;padding:10px 12px}.cellbox p{margin:0 0 4px}.cellbox del{color:#7a1712}.cellbox ins{background:#d9efdf;text-decoration:none}.cellbox ul{margin:0;padding-left:1.2em;font-weight:600;white-space:pre-line}
 .cellbox .attr p{white-space:pre-line}.cellbox .attr{border-top:1px solid #c9cddb;margin-top:8px;padding-top:6px}.cellbox img{display:block;max-width:160px;max-height:120px;margin-top:4px}.cellbox.wide>div{grid-column:1/-1}.cellbox .which{font-weight:700}
+
+/* 가입 신청 */
+.gate a:not(.btn){color:var(--tag)}.signup-line{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:2px solid #3a3850;padding-top:14px}.gate form .note{margin-top:2px}
+
+/* ---- 직원 화면 다듬기: 진행률, 단계, 퀴즈, 책장, 빈 화면 ---- */
+.pick .hint{color:#c9cde0;font-size:16px;margin-top:6px}
+.crew button:hover .plate,.crew button:focus-visible .plate{transform:translateY(-3px);box-shadow:0 4px 0 var(--ink)}.crew .plate{transition:transform .15s,box-shadow .15s}
+.hud .prog{display:flex;align-items:center;gap:8px;flex:none;margin-left:6px;color:#d7dbec}.hud .prog small{font-size:13px;font-weight:600;white-space:nowrap}
+.hud .prog .pbar{width:90px;height:8px;border-radius:99px;background:#3a3950;overflow:hidden}.hud .prog .pbar i{display:block;height:100%;background:var(--tag);border-radius:99px;min-width:4px}
+.top ol.stepper{gap:4px;color:#b9bfd6}
+.stepper li{display:flex;align-items:center;gap:6px;padding:3px 10px 3px 4px;border-radius:99px;text-decoration:none!important}
+.stepper li i{font-style:normal;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;border:2px solid #5d5c78;color:#b9bfd6}
+.stepper li.done{color:#d6f0df}.stepper li.done i{background:var(--floor);border-color:var(--floor);color:#fff}
+.stepper li[aria-current]{background:var(--tag);color:var(--ink)!important}.stepper li[aria-current] i{background:var(--ink);border-color:var(--ink);color:var(--tag)}
+.book{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:fit-content;margin:8px 14px 0;padding:3px 12px 3px 4px;background:#fff;border:2px solid #c9d6e8;border-radius:99px;font-size:14px;font-weight:600}
+.book span{background:#dce7fb;color:#1b2a94;border-radius:99px;padding:1px 10px;font-size:13px}
+.top .where small{background:var(--tag);color:var(--ink);border-radius:6px;padding:1px 8px;margin-right:8px;font-size:13px}
+.qprog{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}.qprog b{font:400 24px/1 DoHyeon,"Malgun Gothic"}.qprog small{color:var(--mute);font-weight:600}
+.qprog .segs{display:flex;gap:5px;flex:1 1 100%;margin-top:6px}.qprog .segs i{flex:1;height:8px;border-radius:99px;background:#c9d1e3}.qprog .segs i.done{background:var(--floor)}.qprog .segs i.now{background:var(--tag);box-shadow:0 0 0 2px var(--ink)}
+.opts .btn{gap:12px;border-radius:10px;padding:10px 14px;transition:transform .12s,background .12s}.opts .btn:not(:disabled):hover{transform:translateX(4px)}
+.opts .key{font-style:normal;flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--ink);color:var(--tag);font:700 15px Plex,"Malgun Gothic"}
+.opts .btn.right .key{background:#fff;color:var(--floor)}.opts .btn.wrong .key{background:var(--red);color:#fff}
+.opts .btn.right::after{content:"정답";margin-left:auto;font-size:14px;white-space:nowrap}.opts .btn.wrong::after{content:"고른 답";margin-left:auto;font-size:14px;color:var(--red);white-space:nowrap}
+.opts .btn:disabled:not(.right):not(.wrong){opacity:.55}
+.verdict{font:400 22px/1.2 DoHyeon,"Malgun Gothic";padding:10px 14px;border-radius:10px;border:2.5px solid var(--ink)}.verdict.ok{background:#d3ecdc}.verdict.no{background:#ffe1dc}
+.score{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.score b{font:400 64px/1 DoHyeon,"Malgun Gothic";color:var(--floor)}.score span{font:400 30px DoHyeon,"Malgun Gothic";color:var(--mute)}.score small{flex-basis:100%;color:var(--mute);font-weight:600}
+@media(max-width:820px){.hud .prog{order:10;margin:0}.hud .prog .pbar{width:70px}.top ol.stepper{gap:2px}.stepper li{padding:2px 6px 2px 2px;font-size:13px}.stepper li i{width:20px;height:20px}.book{margin:6px 10px 0}}
+@media(max-width:560px){.stepper li:not([aria-current]){font-size:0;gap:0;padding:2px}.stepper li:not([aria-current]) i{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.opts .btn:hover{transform:none}}
+
+/* ---- 내 캐릭터 고르기 ---- */
+.avmake{min-height:100dvh;background:#f3f1ea}
+.av-wrap{display:grid;grid-template-columns:minmax(280px,420px) minmax(0,1fr);gap:22px;max-width:1100px;margin:0 auto;padding:22px}
+.av-stage{position:sticky;top:78px;align-self:start;display:grid;justify-items:center;gap:14px;background:url(art/hall.webp) 50% 70%/cover;border:2.5px solid var(--ink);border-radius:18px;padding:20px 16px}
+.av-big{height:min(52dvh,420px);filter:drop-shadow(0 6px 0 #15131f44)}
+.av-tag{display:flex;align-items:center;gap:10px;background:#fff;border:2px solid var(--ink);border-radius:99px;padding:4px 16px 4px 4px}
+.av-mini{width:42px;height:42px;border-radius:50%;background:#fff3c4}.av-tag div{display:grid;line-height:1.2}.av-tag small{color:var(--mute);font-size:12px}
+.av-stage .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.av-panel{background:#fff;border:1.5px solid #e1dccd;border-radius:16px;padding:20px;display:grid;gap:16px;align-content:start}
+.av-panel .hint{color:var(--mute)}
+.av-opts{display:grid;gap:18px}.av-row{display:grid;gap:8px}.av-row>b{font-size:15px}
+
+.sw{width:42px;height:42px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #d8d2c2;padding:0}.sw.on{box-shadow:0 0 0 3px var(--ink)}.sw:hover{transform:scale(1.08)}
+.av-hair{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.av-hair button{display:grid;justify-items:center;gap:4px;border:2px solid #d8d2c2;background:#faf8f2;border-radius:12px;padding:8px 4px}
+.av-hair img{width:64px;height:64px}.av-hair small{font-size:13px;font-weight:600}.av-hair button.on{border-color:var(--ink);background:#fff3c4}
+@media(max-width:820px){.av-wrap{grid-template-columns:1fr;padding:12px}.av-stage{position:static}.av-big{height:34dvh}.av-hair img{width:52px;height:52px}}
+@media(max-width:560px){.avmake .dash-top h1{font-size:16px;line-height:1.3}.avmake .dash-top .aid{padding:6px 8px;font-size:13px}}
+
+/* ---- 움직이는 내 캐릭터 ---- */
+svg.av{overflow:visible}
+.av .av-leg,.av .av-arm,.av .av-upper,.av .av-head,.av .blink{transform-box:fill-box}
+.av .av-leg,.av .av-arm{transform-origin:50% 4%}.av .av-head{transform-origin:50% 90%}.av .blink{transform-origin:50% 50%;animation:av-blink 4.6s infinite}
+.av .av-upper{animation:av-breathe 3.2s ease-in-out infinite}
+.walking .av .av-leg-l{animation:av-swing .62s ease-in-out infinite}.walking .av .av-leg-r{animation:av-swing .62s ease-in-out -.31s infinite}
+.walking .av .av-arm-l{animation:av-swing-arm .62s ease-in-out -.31s infinite}.walking .av .av-arm-r{animation:av-swing-arm .62s ease-in-out infinite}
+.walking .av .av-upper{animation:av-bob .31s ease-in-out infinite alternate}.walking .av .av-head{animation:av-nod .62s ease-in-out infinite}
+@keyframes av-blink{0%,93%,100%{transform:scaleY(1)}95.5%{transform:scaleY(.08)}}
+@keyframes av-breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(1.6px)}}
+@keyframes av-swing{0%,100%{transform:rotate(15deg)}50%{transform:rotate(-15deg)}}
+@keyframes av-swing-arm{0%,100%{transform:rotate(13deg)}50%{transform:rotate(-13deg)}}
+@keyframes av-bob{from{transform:translateY(0)}to{transform:translateY(-5px)}}
+@keyframes av-nod{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}
+.av-big{height:min(52dvh,420px);aspect-ratio:160/366;display:grid}.av-big svg{width:100%;height:100%}
+@media(max-width:820px){.av-big{height:34dvh}}
+@media(prefers-reduced-motion:reduce){.av *{animation:none!important}}
+/* 정면 ↔ 옆모습: 걸을 때만 옆모습 */
+.duo{display:block;position:relative;height:100%;aspect-ratio:160/366}.duo svg{position:absolute;inset:0;width:100%;height:100%}
+.duo .av.side{visibility:hidden}.walking .duo .av.side{visibility:visible}.walking .duo .av.front{visibility:hidden}
+.walking .av.side .av-leg-l,.walking .av.side .av-leg-r{animation-name:av-stride}.walking .av.side .av-arm-l,.walking .av.side .av-arm-r{animation-name:av-stride-arm}
+@keyframes av-stride{0%,100%{transform:rotate(24deg)}50%{transform:rotate(-24deg)}}
+@keyframes av-stride-arm{0%,100%{transform:rotate(28deg)}50%{transform:rotate(-28deg)}}
+.avatar.own .duo{transform:translateX(-50%);filter:drop-shadow(0 6px 0 #15131f33)}
+.av-big .duo{height:100%}
+
+/* ---- 배전반 카드 게임 ---- */
+.field.cardgame{align-items:start}.cardgame .side{align-content:start}
+.gc-help{font-size:15px;color:#3b3a4a;line-height:1.5}
+.deck{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;perspective:900px}
+.gc{animation:gc-deal .35s ease-out both}
+@keyframes gc-deal{from{opacity:0;transform:translateY(18px) rotate(-4deg)}}
+.gc-in{display:grid;transition:transform .5s cubic-bezier(.2,.7,.3,1);transform-style:preserve-3d;min-height:150px}
+.gc-back,.gc-face{grid-area:1/1;backface-visibility:hidden;-webkit-backface-visibility:hidden;border:2.5px solid var(--ink);border-radius:14px}
+.gc-back{display:grid;justify-items:center;align-content:center;gap:6px;padding:14px 10px;text-align:center;color:#fff;cursor:pointer;
+  background:repeating-linear-gradient(45deg,#2b44c0 0 10px,#2f4fd6 10px 20px);box-shadow:inset 0 0 0 5px #fff3,0 4px 0 var(--ink)}
+.gc-back>b{font:400 21px/1.2 DoHyeon,"Malgun Gothic";background:var(--ink);padding:4px 12px;border-radius:8px}.gc-back small{font-size:12px;opacity:.9}
+.gc-back .gc-ic{font-size:30px;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:#fff;border:2.5px solid var(--ink)}
+.gc-back:hover{filter:brightness(1.08)}.gc-back:hover .gc-ic{transform:scale(1.1) rotate(-6deg)}.gc-back .gc-ic{transition:transform .2s}
+.gc.act .gc-back{background:repeating-linear-gradient(45deg,#b8322a 0 10px,#c93d33 10px 20px)}
+.gc-face{transform:rotateY(180deg);background:#fff;padding:10px 12px;display:grid;gap:6px;align-content:start;font-size:14px;line-height:1.45;box-shadow:0 4px 0 var(--ink)}
+.gc-face b{font:400 19px/1.2 DoHyeon,"Malgun Gothic"}.gc-face .whenit{margin:0;font-size:12px}
+.gc-pic .zoom{width:100%;height:86px;border-radius:8px;border:2px solid var(--ink);background-color:var(--ink)}
+.gc-got{font-size:12px;font-weight:700;color:var(--floor)}.gc-warn{color:var(--red);font-size:12px}
+.gc.act .gc-face{background:#fff1ee}
+.gc.open .gc-in{transform:rotateY(180deg)}.gc.open .gc-back{pointer-events:none}
+.gc.flash .gc-face{animation:gc-flash .7s ease-out}@keyframes gc-flash{0%{box-shadow:0 0 0 6px var(--tag),0 4px 0 var(--ink)}100%{box-shadow:0 0 0 0 transparent,0 4px 0 var(--ink)}}
+.btn.danger{background:var(--red);color:#fff;border-color:var(--ink)}
+.gc-hand{display:grid;gap:6px;background:var(--ink);color:#fff;border-radius:14px;padding:10px 12px;font-weight:700;font-size:14px}
+.gc-minis{display:flex;gap:6px;flex-wrap:wrap}.gc-minis i{font-style:normal;min-width:44px;height:58px;display:grid;place-items:center;padding:0 8px;border-radius:8px;border:2px dashed #6b6a85;color:#8c8aa8;font-size:13px}
+.gc-minis i.on{background:#fff;color:var(--ink);border:2px solid var(--tag);transform:rotate(-2deg);animation:gc-in .3s ease-out}.gc-minis i.on:nth-child(even){transform:rotate(2deg)}
+@keyframes gc-in{from{transform:translateY(-14px) scale(.8);opacity:0}}
+/* 재촉 막기: 상대의 재촉 카드와 내 손패 */
+.duel .boss{border-radius:16px}.opp-tag{position:absolute;right:10px;top:10px;background:var(--red);color:#fff;font-weight:700;font-size:14px;padding:4px 12px;border-radius:99px;border:2px solid var(--ink)}
+.cards.fan{display:flex;gap:0;overflow-x:auto;padding:26px 8px 12px;scroll-snap-type:x proximity}
+.cards.fan .card2{flex:0 0 168px;min-height:220px;margin-left:-14px;border-radius:14px;box-shadow:0 6px 0 var(--ink);transform:rotate(calc((var(--i,0)) * 1deg));transition:transform .18s,box-shadow .18s;scroll-snap-align:center;position:relative;align-content:start;background:#fff}
+.cards.fan .card2:first-child{margin-left:0}
+.cards.fan .card2:nth-child(odd){--i:-2}.cards.fan .card2:nth-child(even){--i:2}
+.cards.fan .card2:hover,.cards.fan .card2:focus-visible{transform:translateY(-18px) rotate(0);z-index:2;box-shadow:0 14px 22px #15131f33}
+.card2 .gc-ic{font-size:22px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:#eef3fb;border:2px solid var(--ink);margin-bottom:4px}
+.card2 .c2-text{font-size:14px}.card2 .c2-play{margin-top:auto;align-self:end;font-size:12px;font-weight:700;color:var(--blue);padding-top:6px}
+.cards.fan .card2.pick{transform:translateY(-40px) scale(1.06);z-index:3;box-shadow:0 18px 28px #15131f44}
+.cards.fan .card2.no{animation:gc-bounce .4s}@keyframes gc-bounce{30%{transform:translateX(-10px) rotate(-4deg)}60%{transform:translateX(8px) rotate(3deg)}}
+.cards.fan .card2.miss{background:repeating-linear-gradient(45deg,#d5dae4 0 8px,#cbd1dc 8px 16px)}
+/* 결정 카드 */
+.decide-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.decide-cards .mine{display:grid;gap:8px;align-content:start;border-radius:16px;min-height:150px;box-shadow:0 6px 0 var(--ink);animation:gc-deal .4s ease-out both;transition:transform .18s}
+.decide-cards .mine:hover{transform:translateY(-8px) rotate(-1deg)}.decide-cards .mine .gc-ic{font-size:26px}
+@media(max-width:820px){.deck{grid-template-columns:repeat(2,minmax(0,1fr))}.gc-in{min-height:132px}.cards.fan .card2{flex-basis:150px;min-height:196px}.decide-cards{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.gc-in{transition:none}.gc,.decide-cards .mine,.gc-minis i.on{animation:none}}
+.cards.fan .card2{flex-basis:138px;margin-left:-22px}.cards.fan{scrollbar-width:thin}
+.played{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center}
+.played-card{width:120px;min-height:150px;border-radius:14px;box-shadow:0 6px 0 var(--ink);transform:rotate(-4deg);animation:gc-slam .35s cubic-bezier(.2,.9,.3,1.3);background:#fff6d6;align-content:start}
+@keyframes gc-slam{from{transform:translateY(60px) scale(1.3) rotate(8deg);opacity:0}}
+.hp li{border-radius:8px}
+@media(max-width:820px){.cards.fan .card2{flex-basis:140px;margin-left:-16px}.played{grid-template-columns:1fr}.played-card{width:auto;min-height:0;transform:none}}
+/* 카드 뒷면에도 물건 그림 */
+.gc-back{gap:5px;padding:8px 8px 10px;align-content:start}
+.gc-art{position:relative;width:100%;display:grid;place-items:center}
+.gc-art .zoom{width:100%;height:70px;border-radius:9px;border:2.5px solid var(--ink);background-color:#fff;position:relative;overflow:hidden;box-shadow:0 3px 0 #15131f55}
+.gc-art .zoom.word{display:grid;place-items:center;color:var(--ink);background:#fff7da}
+.gc-badge{position:absolute;right:-4px;top:-6px;padding:1px 7px;border-radius:3px;font-size:13px;font-weight:600;color:var(--ink);background:#fff;border:2.5px solid var(--ink)}
+.gc-back>b{font-size:18px;padding:3px 10px}
+.gc-minis i{width:66px;min-width:0;height:auto;display:grid;gap:2px;padding:4px;place-items:stretch;border-style:dashed}
+.gc-minis i .zoom{width:100%;height:34px;border-radius:5px;position:relative;overflow:hidden;filter:grayscale(1) brightness(.55);opacity:.7}
+.gc-minis i span{font-size:11px;line-height:1.2;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gc-minis i.on .zoom{filter:none;opacity:1}
+@media(max-width:820px){.gc-art .zoom{height:78px}}
+.gc-art .zoom,.gc-minis i .zoom{background-repeat:no-repeat}
+/* 그림 캐릭터: 서 있을 때 정면, 걸을 때 옆모습 두 장을 번갈아 */
+.duo.mepic{display:grid;aspect-ratio:auto;width:max-content;height:100%}
+.duo.mepic img{grid-area:1/1;height:100%;width:auto;justify-self:center;align-self:end}
+.duo.mepic .side{visibility:hidden}
+.duo.mepic .front{transform-origin:50% 100%;animation:me-breathe 2.8s ease-in-out infinite}
+.walking .duo.mepic .front{visibility:hidden;animation:none}
+.walking .duo.mepic .side{visibility:visible}
+.walking .duo.mepic .s1{animation:me-a .46s steps(1) infinite,me-bob .23s ease-in-out infinite alternate}
+.walking .duo.mepic .s2{animation:me-b .46s steps(1) infinite,me-bob .23s ease-in-out infinite alternate}
+@keyframes me-a{0%{opacity:1}50%{opacity:0}}@keyframes me-b{0%{opacity:0}50%{opacity:1}}
+@keyframes me-bob{to{transform:translateY(-3%)}}@keyframes me-breathe{50%{transform:scaleY(1.012)}}
+.av-big:has(.mepic){aspect-ratio:auto;justify-items:center}
+.av-pick{grid-template-columns:repeat(4,minmax(0,1fr))}
+.av-pick button img{width:auto!important;height:120px!important;object-fit:contain;border-radius:0!important;background:none!important}
+@media(max-width:820px){.av-pick button img{height:88px!important}}
+@media(prefers-reduced-motion:reduce){.duo.mepic img{animation:none!important}.walking .duo.mepic .s2{visibility:hidden}}
+/* 직업 캐릭터의 걷기: 여덟 장이 이어진 한 줄 그림을 한 칸씩 넘긴다 */
+.duo.mepic .strip{grid-area:1/1;width:auto;height:100%;justify-self:center;background:0 0/800% 100% no-repeat}
+.walking .duo.mepic .strip{animation:me-strip .88s steps(8) infinite}@keyframes me-strip{to{background-position-x:114.2857%}}
+@media(prefers-reduced-motion:reduce){.walking .duo.mepic .strip{animation:none}}
+/* 옷 색 칠하기: 회색 명암 그림 위에 색을 곱한다 */
+.duo.mepic{isolation:isolate}
+.duo.mepic .pose{grid-area:1/1;position:relative;height:100%;justify-self:center;align-self:end;isolation:isolate;display:block}
+.duo.mepic .pose img{height:100%;width:auto;display:block}
+.duo.mepic .tint{position:absolute;inset:0;mix-blend-mode:multiply;mask-size:100% 100%;-webkit-mask-size:100% 100%;mask-repeat:no-repeat;-webkit-mask-repeat:no-repeat;pointer-events:none}
+.av-pick button .duo{height:120px}
+
+@media(max-width:820px){.av-pick button .duo{height:92px}}
+.avatar .duo.mepic img{transform:none;filter:none}
+
+/* ---- 게임 안에서 현장 이동 ---- */
+.top .mv-btn{background:var(--tag);color:var(--ink);border-color:var(--tag)}
+.duo.mepic .pose img.head{position:absolute;left:0;top:0;width:100%;height:100%;z-index:1}
+
+@media(max-width:560px){}
+/* 만화 속 신입 = 내 캐릭터 */
+.me-shot{display:block;position:relative;width:100%;height:100%;background-size:cover;background-position:50% 100%;overflow:hidden}
+.me-fig{position:absolute;left:62%;bottom:4%;height:86%;translate:-50% 0;filter:drop-shadow(0 6px 0 #15131f33)}
+.me-fig .duo{height:100%}
+.me-shot.walking .me-fig{left:50%;animation:me-stroll 2.4s ease-out both}
+@keyframes me-stroll{from{left:24%}}
+.me-mark{position:absolute;left:76%;top:8%;font:900 clamp(40px,7vw,84px)/1 Plex,"Malgun Gothic";color:var(--ink);-webkit-text-stroke:2px #fff;paint-order:stroke;animation:pop .4s ease-out .2s both}
+@media(max-width:820px){.panel .me-shot{order:2;border-top:3px solid var(--ink);aspect-ratio:5/4;height:auto}.panel.one .me-shot{aspect-ratio:auto;flex:1 1 0;min-height:240px}}
+@media(prefers-reduced-motion:reduce){.me-shot.walking .me-fig{animation:none}}
+
+.panel:not(.on) .me-shot{display:none}      /* 칸이 열리기 전에는 내 캐릭터도 숨긴다. 열리는 순간 걷기 시작 */
+.me-fig .duo.mepic{grid-template-rows:100%}
+
+/* ---- 길 걷기: 뒤에서 따라가는 공장 기계실 통로. 눈높이(소실점)는 화면 위에서 34% 자리다 ---- */
+dialog.wk{position:fixed;inset:0;width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:var(--ink);overflow:hidden}
+dialog.wk[open]{display:grid;grid-template-rows:auto 1fr auto}
+dialog.wk>header{border-radius:0}
+html:has(dialog.wk[open]){overflow:hidden}
+.wk-view{position:relative;overflow:clip;outline:0;touch-action:none;min-height:0;perspective:800px;perspective-origin:50% 34%;background:#46545f}
+.wk-world,.wk-ground,.wk-stop,.wk-mach,.wk-beam,.wk-end{position:absolute}.wk-world,.wk-ground,.wk-stop{transform-style:preserve-3d}      /* 기계·보·끝 벽은 한 장짜리 판이다. 안쪽까지 3D 로 나누면 벽과 바닥이 잘게 쪼개져 느려진다 */
+.wk-world{left:50%;top:calc(34% + var(--g));width:0;height:0}
+.wk-ground{left:0;top:0}
+.wk-shade{position:absolute;left:0;top:0;width:var(--w,300px);height:110px;margin:-55px 0 0 calc(var(--w,300px)/-2);border-radius:50%;background:radial-gradient(closest-side,#0b131999,#0000);transform:translateY(-2px) rotateX(90deg)}
+.wk-stop{left:0;top:0;width:0;height:0}
+.wk-stop .wk-shade{--w:calc(var(--wide)*1.15)}
+.wk-stop .wk-board,.wk-stop .wk-edge,.wk-stop .wk-post{position:absolute;bottom:0}
+.wk-stop.left{--r:var(--turn);--in:1}.wk-stop.right{--r:calc(var(--turn)*-1);--in:-1}
+.wk-post{width:16px;height:150px;margin-left:-8px;background:linear-gradient(90deg,#5d6a73,#c3ced5 45%,#7b8993);border:3px solid #1d1c24;border-bottom-width:4px;transform:rotateY(var(--r)) translateX(calc(var(--wide)*.32))}
+.wk-post.b{transform:rotateY(var(--r)) translateX(calc(var(--wide)*-.32))}
+.wk-board{left:calc(var(--wide)/-2);width:var(--wide);height:300px;display:grid;grid-template-rows:1fr auto;padding:0;font:inherit;color:#1d1c24;text-align:left;background:#fff;border:5px solid #1d1c24;border-radius:14px;overflow:hidden;cursor:pointer;transform:rotateY(var(--r)) translate3d(0,-110px,14px);backface-visibility:hidden}
+.wk-edge{left:-14px;width:28px;height:284px;background:linear-gradient(#aab7bf,#66747e);border:solid #1d1c24;border-width:4px 0;transform:rotateY(var(--r)) translate3d(calc(var(--wide)*.5*var(--in)),-118px,0) rotateY(90deg)}
+.wk-board:hover,.wk-board:focus-visible,.wk-board.chosen{outline:7px solid var(--tag);outline-offset:0}
+.wk-board.goal:not(.here){border-color:#d9782b}.wk-board.near .wk-txt{background:#fff4c9}
+.wk-board[aria-disabled=true]{cursor:default}.wk-board[aria-disabled=true] .wk-pic{filter:grayscale(.8) opacity(.6)}
+.wk-pic{background:50%/cover;min-height:0}
+.wk-pic.q{display:grid;place-items:center;background:radial-gradient(#5f83cf,#34508c);color:#fff;font-size:110px;font-weight:900;line-height:1;text-shadow:0 6px 0 #1d2f58}
+.wk-txt{display:flex;flex-direction:column;gap:2px;padding:10px 13px;border-top:4px solid #1d1c24}
+.wk-txt small{font-size:calc(var(--big)*.76);color:#5b5868}.wk-txt b{font-size:var(--big);line-height:1.25;word-break:keep-all;overflow-wrap:anywhere}.wk-txt em{font-style:normal;font-size:calc(var(--big)*.8);font-weight:700;color:#3d5a99}
+.wk-me{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;transform-style:preserve-3d}
+.wk-me .wk-shade{--w:calc(var(--tall)*1.15);height:90px;margin-top:-45px}
+.wk-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 16px;background:var(--ink);color:#fff;position:relative}
+.wk-bar button{touch-action:none;user-select:none}.wk-bar span{font-size:14px}
+@media(max-width:820px){.wk-bar span{display:none}.wk-board{height:270px}.wk-edge{height:254px}.wk-pic.q{font-size:80px}}
+@media(prefers-reduced-motion:reduce){.wk-world *{animation:none!important}}
+/* 기계실: 바닥·안전 통로·천장·벽은 480px 무늬가 되풀이되는 판이고, 걸은 만큼 밀어 움직인다 */
+/* 바닥과 천장은 넓어서 절반 크기로 그려 두 배로 편다. will-change 가 없으면 걷는 동안 큰 판을 다시 그리느라 화면이 멈칫한다 */
+.wk-floor,.wk-road,.wk-ceil,.wk-wall,.wk-mach,.wk-beam{will-change:transform}
+.wk-floor,.wk-road,.wk-ceil{position:absolute;bottom:-1400px;height:5200px;transform-origin:50% calc(100% - 1400px);mask-image:linear-gradient(#0000,#000 12%)}
+.wk-floor,.wk-ceil{bottom:-700px;height:2600px;transform-origin:50% calc(100% - 700px)}
+.wk-floor{width:var(--wall);transform:translateX(-50%) rotateX(90deg) scale(2);background:repeating-linear-gradient(0deg,#5f6b74 0 2.5px,#0000 2.5px 120px),repeating-linear-gradient(90deg,#5f6b7499 0 2px,#0000 2px 120px),repeating-linear-gradient(0deg,#0000 0 60px,#ffffff2e 120px,#0000 180px 240px),#8d999f}
+.wk-road{width:var(--road);transform:translateX(-50%) translateY(-1px) rotateX(90deg);background:linear-gradient(90deg,#f7c922 0 5%,#0000 5% 95%,#f7c922 95%),repeating-linear-gradient(0deg,#0000 0 120px,#ffffff38 240px,#0000 360px 480px),repeating-linear-gradient(0deg,#2f6b58 0 4px,#0000 4px 240px),#4a8f78}
+.wk-ceil{width:var(--wall);transform:translateX(-50%) translateY(calc((var(--g) + var(--roof))*-1)) rotateX(90deg) scale(2);background:repeating-linear-gradient(90deg,#39454e 0 3px,#0000 3px 30px),repeating-linear-gradient(0deg,#2f3a42 0 15px,#0000 15px 120px),#55636d}
+.wk-wall{position:absolute;left:0;bottom:0;width:5200px;height:calc(var(--g) + var(--roof));transform-origin:0 100%;transform:translate3d(calc(var(--wall)*-1),0,1400px) rotateY(90deg);mask-image:linear-gradient(90deg,#000 88%,#0000);
+ background:repeating-linear-gradient(90deg,#f7c922 0 30px,#1d1c24 30px 60px) 0 100%/100% 20px no-repeat,
+ repeating-linear-gradient(90deg,#3d4a54 0 6px,#7b8b96 6px 34px,#5b6a75 34px 50px,#3d4a54 50px 56px,#0000 56px 480px),
+ repeating-linear-gradient(90deg,#0000 0 226px,#17161c 226px 230px,#dfe6ea 230px 250px,#17161c 250px 254px,#0000 254px 480px) 0 15%/100% 170px no-repeat,
+ linear-gradient(#17161c 0 8%,#b93a30 8%,#f08377 35%,#d2483c 60%,#8e2820 92%,#17161c 92%) 0 14%/100% 44px no-repeat,
+ linear-gradient(#17161c 0 8%,#c99a14 8%,#ffe27a 35%,#f0bf2e 60%,#96710c 92%,#17161c 92%) 0 22%/100% 30px no-repeat,
+ linear-gradient(#17161c 0 8%,#2f6ea3 8%,#8cc3ec 35%,#4f8fc4 60%,#234f75 92%,#17161c 92%) 0 31%/100% 54px no-repeat,
+ linear-gradient(#17161c,#17161c) 0 62%/100% 5px no-repeat,linear-gradient(#0000 60%,#5d8478 60%),repeating-linear-gradient(90deg,#0000 0 236px,#7d8b95 236px 240px),#a4b2ba}
+.wk-wall.r{transform:translate3d(var(--wall),0,1400px) rotateY(90deg)}
+.wk-mach,.wk-beam,.wk-end{left:0;top:0;width:0;height:0;pointer-events:none}
+
+.wk-mach svg{position:absolute;left:-270px;bottom:-4px;width:280px;height:396px;overflow:visible}
+/* 왼쪽 기계는 벽에서 통로 쪽으로 나오게, 오른쪽은 좌우를 뒤집어 같은 모양으로 세운다 */
+.wk-mach:not(.flip) svg{left:10px}.wk-mach.flip svg{transform:scaleX(-1)}
+.mc-lamp{animation:mc-blink 1.6s steps(2) infinite}.mc-lamp.b{animation-duration:2.3s}.mc-lamp.c{animation-duration:3.1s}@keyframes mc-blink{50%{fill-opacity:.35}}
+.mc-fan{animation:mc-spin 1s linear infinite}@keyframes mc-spin{to{transform:rotate(360deg)}}
+.mc-needle{animation:mc-needle 2.6s ease-in-out infinite alternate}@keyframes mc-needle{from{transform:rotate(-50deg)}to{transform:rotate(40deg)}}
+.wk-beam i{position:absolute}
+.wk-beam .bar{left:calc(var(--wall)*-1 + 3px);width:calc(var(--wall)*2 - 6px);bottom:calc(var(--g) + var(--roof) - 56px);height:54px;background:linear-gradient(#2d3840 0 9px,#74848f 9px 13px,#566570 13px 41px,#8b9ba6 41px 45px,#2d3840 45px)}
+.wk-beam .duct{left:calc(var(--wall)*.42);width:calc(var(--wall)*.3);bottom:calc(var(--g) + var(--roof) - 120px);height:68px;border-radius:12px;background:repeating-linear-gradient(90deg,#8e9da7 0 22px,#b9c6ce 22px 44px);border:5px solid #1d1c24}
+.wk-beam .lamp{left:calc(var(--road)*-.42);width:calc(var(--road)*.84);bottom:calc(var(--g) + var(--roof) - 104px);height:20px;border-radius:6px;background:#fffbe2;border:4px solid #1d1c24;border-top:14px solid #37444d;}
+.wk-beam .glow{left:calc(var(--road)*-.75);width:calc(var(--road)*1.5);bottom:calc(var(--g) + var(--roof) - 170px);height:130px;background:radial-gradient(closest-side,#fff6c488,#0000)}
+.wk-end{width:calc(var(--wall)*2);height:calc(var(--g) + var(--roof));margin:calc((var(--g) + var(--roof))*-1) 0 0 calc(var(--wall)*-1);background:linear-gradient(#0000 60%,#4d6f65 60%),repeating-linear-gradient(90deg,#0000 0 236px,#66757f 236px 240px),#83929c}
+.wk-end>*{position:absolute;left:50%;translate:-50% 0}
+.wk-end .wk-gate{bottom:0;width:380px;height:52%;border:14px solid #f7c922;border-bottom:0;outline:5px solid #1d1c24;background:radial-gradient(circle,#1d1c24 0 9px,#0000 10px) 42% 56%/100% 100%,radial-gradient(circle,#1d1c24 0 9px,#0000 10px) 58% 56%/100% 100%,linear-gradient(90deg,#0000 49%,#1d1c24 49% 51%,#0000 51%),linear-gradient(#bfe6f2 0 0) 18% 22%/88px 84px no-repeat,linear-gradient(#bfe6f2 0 0) 82% 22%/88px 84px no-repeat,#5b7f95}
+.wk-end b{bottom:62%;padding:6px 34px;background:#1f4f8f;color:#fff;border:6px solid #fff;outline:5px solid #1d1c24;border-radius:8px;font-size:64px;line-height:1.15;white-space:nowrap}
+.wk-end .exit{bottom:54%;margin-left:300px;width:74px;height:36px;background:#33c26b;border:5px solid #1d1c24;}
+.wk-view::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(75% 80% at 50% 45%,#0000 55%,#0d141a66)}
+
+/* 3D 기계실(room3d.js): 캔버스가 방을 그리고, 표지판 자리에는 보이지 않는 단추만 얹는다 */
+.wk-gl{position:absolute;inset:0;width:100%;height:100%;display:block}.wk-view.gl .wk-world,.wk-view.load .wk-world{visibility:hidden}
+.wk-hits{position:absolute;inset:0;overflow:hidden;pointer-events:none}.wk-hits .wk-board{position:absolute;opacity:0;transform:none;pointer-events:auto;border-radius:0}
+.wk-view.load{background:#1d242a}.wk-view:not(.load) .drive{display:none}.wk-view>.drive{position:absolute;z-index:3}
+.wk-view.gl::after{display:none}
+/* 걷는 내 캐릭터: 고른 그림 그대로 */
+.wk-fig{position:absolute;left:0;bottom:-4px;height:var(--tall);translate:-50% 0;pointer-events:none}.wk-view.gl .wk-fig{bottom:auto;translate:-50% -98.6%}.wk-fig svg{display:block;height:100%;width:auto;overflow:visible}.wk-view.load .wk-fig{visibility:hidden}
+
+/* 구역 옮기기와 전체 목록 */
+.wk-zone{display:flex;align-items:center;gap:8px;margin-left:auto}.wk-zone b{font-size:15px;font-weight:600;white-space:nowrap}.wk-zone .nav{min-height:44px}.wk-zone .nav:disabled{opacity:.35}
+.wk-list{position:absolute;z-index:6;inset:0 0 0 auto;width:min(440px,100%);background:#fff;color:var(--ink);border-left:1px solid #77776f;display:grid;grid-template-rows:auto minmax(0,1fr);touch-action:auto;font-size:15px}
+.wk-list>div:first-child{display:flex;gap:8px;padding:14px 16px;border-bottom:1px solid var(--rule)}.wk-list input{flex:1;min-width:0;min-height:42px;padding:6px 10px;border:1px solid #a9a9a4;border-radius:2px;font-size:16px}.wk-list>div:first-child button{border:1px solid #a9a9a4;border-radius:3px;background:#fff;padding:0 14px}
+.wk-list .all{overflow:auto;padding:0 16px 24px}.wk-list h3{font:600 15px var(--sans);border-bottom:1px solid #444;padding:18px 0 6px}
+.wk-list .all button{display:flex;gap:12px;justify-content:space-between;align-items:baseline;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--rule2);padding:11px 0}.wk-list .all button:not(:disabled):hover b{text-decoration:underline;text-underline-offset:4px}.wk-list .all b{font-weight:400}.wk-list .all b i{display:block;font:400 13px var(--sans);color:var(--gray)}.wk-list small{color:var(--gray);flex:none}.wk-list button:disabled b{color:var(--gray)}
+@media(max-width:820px){.wk-bar{padding:8px 10px;gap:8px}.wk-zone:has(b){flex:1 0 100%;margin:0}.wk-zone b{margin:0 auto;overflow:hidden;text-overflow:ellipsis}.wk-bar .nav{padding:4px 12px;font-size:14px}}
+@media(max-height:480px){.wk-zone{flex:none;margin-left:auto}}
+/* 자동차 로딩 화면(drive.html) */
+.drive{position:fixed;inset:0;z-index:40;overflow:hidden;background:#d8ecfa}
+.drive i{position:absolute;font-style:normal}.drive>svg{position:absolute;left:0;width:4000px;height:300px;bottom:32%}
+.drive .road{left:0;right:0;bottom:0;height:32%;background:#5c6470;border-top:5px solid var(--ink);box-shadow:inset 0 14px 0 #c9cdd2,inset 0 18px 0 var(--ink)}
+.drive .dash{left:0;width:4000px;height:10px;bottom:13%;background:repeating-linear-gradient(90deg,#fff 0 70px,#0000 70px 160px);animation:dr-dash .5s linear infinite}
+.drive .far{animation:dr-far 9s linear infinite}.drive .near{animation:dr-near 2.6s linear infinite}
+.drive .auto{position:absolute;left:50%;bottom:17%;width:min(400px,74vw);aspect-ratio:400/210;translate:-50% 0;animation:dr-in .5s ease-out}
+.drive .auto>div{position:absolute;inset:0;animation:dr-bob .42s ease-in-out infinite alternate}.drive .auto svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.drive .who{position:absolute;left:47%;top:14%;width:25%;height:26%;overflow:hidden}.drive .who img{position:absolute;left:44%;top:6%;height:400%;width:auto;max-width:none;translate:-50% 0}
+.drive .turn{transform-box:fill-box;transform-origin:50% 50%;animation:dr-turn .5s linear infinite}.drive .puff{animation:dr-puff .9s ease-out infinite}.drive .puff.b{animation-delay:-.45s}
+.drive p.say-where{position:absolute;left:0;right:0;bottom:4.5%;text-align:center;color:#fff;font-size:18px;font-weight:600}
+.drive .aid{position:absolute;left:14px;top:12px;z-index:2}.drive .alarm{position:absolute;left:14px;right:14px;top:14px;max-width:560px;font-size:14px;border-width:0 0 0 4px;background:#fff}
+@keyframes dr-far{to{transform:translateX(-800px)}}@keyframes dr-near{to{transform:translateX(-800px)}}@keyframes dr-dash{to{transform:translateX(-160px)}}@keyframes dr-bob{to{transform:translateY(-3px)}}@keyframes dr-turn{to{transform:rotate(360deg)}}@keyframes dr-in{from{transform:translateX(-70vw)}}@keyframes dr-puff{from{opacity:.8}to{opacity:0;transform:translate(-46px,-14px)}}
+/* 화면을 여는 데 오래 걸릴 때만 119 안내를 먼저 보인다. 금방 열리면 깜빡이지 않는다 */
+#app.opening>.alarm{animation:wait-show 0s 1s both}@keyframes wait-show{from{visibility:hidden}to{visibility:visible}}

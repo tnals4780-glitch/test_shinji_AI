@@ -119,8 +119,14 @@ def migrate(config, database="academy"):
     with admin(config, database, row_factory=dict_row) as db:
         db.execute("SET search_path = academy, pg_catalog")
         now = db.execute("SELECT obj_description(to_regnamespace('academy'), 'pg_namespace') AS n, to_regnamespace('academy') IS NULL AS none").fetchone()
-        if now["none"] or now["n"] == "6":
+        if now["none"] or now["n"] == "9":
             return
+        if now["n"] == "8":
+            return to_nine(db)
+        if now["n"] == "7":
+            return to_eight(db)
+        if now["n"] == "6":
+            return to_seven(db)
         if not db.execute("SELECT 1 FROM information_schema.columns WHERE table_schema = 'academy' AND table_name = 'courses' AND column_name = 'kind'").fetchone():
             raise SystemExit("이 DB는 첫 실행본의 것입니다. tools/upgrade.py로 먼저 옮겨야 합니다.")
         db.execute("""ALTER TABLE manual_versions ADD COLUMN IF NOT EXISTS emergency text[];
@@ -132,6 +138,7 @@ def migrate(config, database="academy"):
             stopped = (guard_samples(db) if now["n"] == "3" else 0) + content.recheck_shown(db, now["n"] == "5")
             db.execute("COMMENT ON SCHEMA academy IS '6'")
             renew_clip(db, config)
+            to_seven(db)
             return told(stopped)
         db.execute("""ALTER TABLE manual_versions ADD COLUMN IF NOT EXISTS title text;
             UPDATE manual_versions v SET title = m.title FROM manuals m WHERE m.id = v.manual_id AND v.title IS NULL;
@@ -147,7 +154,123 @@ def migrate(config, database="academy"):
         stopped = content.recheck(db) + guard_samples(db) + content.recheck_shown(db)
         db.execute("COMMENT ON SCHEMA academy IS '6'")
         renew_clip(db, config)
+        to_seven(db)
     told(stopped)
+
+
+def to_seven(db):
+    """7판: 게시판 말머리, 고친 때, 도움됐어요, 글 사진, 가입 신청."""
+    db.execute("""ALTER TABLE posts ADD COLUMN IF NOT EXISTS category text NOT NULL DEFAULT 'ask' CHECK (category IN ('notice','ask','free','tip'));
+        ALTER TABLE posts ADD COLUMN IF NOT EXISTS edited_at timestamptz;
+        CREATE INDEX IF NOT EXISTS posts_category_id_idx ON posts (category, id) WHERE parent_id IS NULL;
+        CREATE TABLE IF NOT EXISTS post_likes (
+          post_id bigint NOT NULL REFERENCES posts ON DELETE CASCADE,
+          user_id bigint NOT NULL REFERENCES users,
+          at timestamptz NOT NULL DEFAULT now(),
+          PRIMARY KEY (post_id, user_id));
+        CREATE TABLE IF NOT EXISTS post_images (
+          id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+          post_id bigint REFERENCES posts ON DELETE CASCADE,
+          owner_id bigint NOT NULL REFERENCES users,
+          data bytea NOT NULL,
+          width int NOT NULL,
+          height int NOT NULL,
+          at timestamptz NOT NULL DEFAULT now());
+        CREATE INDEX IF NOT EXISTS post_images_post_id_idx ON post_images (post_id);
+        CREATE TABLE IF NOT EXISTS signups (
+          id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+          login text NOT NULL CHECK (login ~ '^[a-z0-9][a-z0-9._-]{2,39}$'),
+          name text NOT NULL CHECK (length(name) BETWEEN 1 AND 40),
+          department text NOT NULL CHECK (length(department) BETWEEN 1 AND 40),
+          password_hash text NOT NULL,
+          note text NOT NULL DEFAULT '',
+          address text NOT NULL DEFAULT '',
+          created_at timestamptz NOT NULL DEFAULT now(),
+          decided_at timestamptz,
+          decided_by bigint REFERENCES users,
+          decision text CHECK (decision IN ('approved','rejected')),
+          CHECK ((decided_at IS NULL) = (decision IS NULL))
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS signups_waiting_login ON signups (login) WHERE decided_at IS NULL;
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar jsonb;
+        CREATE TABLE IF NOT EXISTS lounge_videos (
+          id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+          title text NOT NULL CHECK (length(title) BETWEEN 1 AND 80),
+          about text NOT NULL DEFAULT '',
+          file text NOT NULL,
+          mime text NOT NULL CHECK (mime IN ('video/mp4','video/webm')),
+          position int NOT NULL DEFAULT 0,
+          hidden boolean NOT NULL DEFAULT false,
+          created_by bigint REFERENCES users,
+          created_at timestamptz NOT NULL DEFAULT now()
+        );
+        GRANT SELECT, INSERT, UPDATE, DELETE ON lounge_videos TO academy_app;
+        GRANT SELECT, INSERT, UPDATE, DELETE ON post_likes, post_images, signups TO academy_app;
+        COMMENT ON SCHEMA academy IS '7'""")
+    to_eight(db)
+
+
+def to_eight(db):
+    """8판: 운영자 상담과 쪽지, 직원 채팅방."""
+    db.execute("""CREATE TABLE IF NOT EXISTS messages (
+          id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+          person_id bigint NOT NULL REFERENCES users,          -- 운영자와 쪽지를 주고받는 직원
+          author_id bigint NOT NULL REFERENCES users,
+          from_office boolean NOT NULL,                        -- 운영자가 보낸 것이면 참
+          body text NOT NULL CHECK (length(body) BETWEEN 1 AND 2000),
+          at timestamptz NOT NULL DEFAULT now(),
+          read_at timestamptz                                  -- 받은 쪽이 읽은 때
+        );
+        CREATE INDEX IF NOT EXISTS messages_person_id_id_idx ON messages (person_id, id);
+        CREATE TABLE IF NOT EXISTS chat_rooms (
+          id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+          name text NOT NULL CHECK (length(name) BETWEEN 1 AND 30),
+          password_hash text,                                  -- 비어 있으면 누구나 들어온다
+          owner_id bigint NOT NULL REFERENCES users,
+          rev int NOT NULL DEFAULT 0,                          -- 지운 글, 드나든 사람, 바뀐 이름이 있을 때마다 는다
+          created_at timestamptz NOT NULL DEFAULT now(),
+          closed_at timestamptz
+        );
+        CREATE TABLE IF NOT EXISTS chat_members (
+          room_id bigint NOT NULL REFERENCES chat_rooms ON DELETE CASCADE,
+          user_id bigint NOT NULL REFERENCES users,
+          joined_at timestamptz NOT NULL DEFAULT now(),
+          since bigint NOT NULL DEFAULT 0,                     -- 이 글까지는 들어오기 전의 대화라 보이지 않는다
+          last_read bigint NOT NULL DEFAULT 0,
+          kicked_at timestamptz,
+          PRIMARY KEY (room_id, user_id)
+        );
+        CREATE TABLE IF NOT EXISTS chat_messages (
+          id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+          room_id bigint NOT NULL REFERENCES chat_rooms ON DELETE CASCADE,
+          author_id bigint NOT NULL REFERENCES users,
+          body text NOT NULL CHECK (length(body) BETWEEN 1 AND 1000),
+          at timestamptz NOT NULL DEFAULT now(),
+          deleted_at timestamptz
+        );
+        CREATE INDEX IF NOT EXISTS chat_messages_room_id_id_idx ON chat_messages (room_id, id);
+        CREATE INDEX IF NOT EXISTS chat_messages_author_id_at_idx ON chat_messages (author_id, at);
+        CREATE TABLE IF NOT EXISTS chat_reports (
+          message_id bigint NOT NULL REFERENCES chat_messages ON DELETE CASCADE,
+          reporter_id bigint NOT NULL REFERENCES users,
+          reason text NOT NULL,
+          at timestamptz NOT NULL DEFAULT now(),
+          resolved_at timestamptz,
+          PRIMARY KEY (message_id, reporter_id)
+        );
+        GRANT SELECT, INSERT, UPDATE, DELETE ON messages, chat_rooms, chat_members, chat_messages, chat_reports TO academy_app;
+        COMMENT ON SCHEMA academy IS '8'""")
+    to_nine(db)
+
+
+def to_nine(db):
+    """9판: 1:1 채팅, 초대한 사람만 보는 단체방, 상담 담당자."""
+    db.execute("""ALTER TABLE chat_rooms ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'group' CHECK (kind IN ('group','direct','desk')), ADD COLUMN IF NOT EXISTS pair text UNIQUE;
+        ALTER TABLE chat_members ADD COLUMN IF NOT EXISTS entered boolean NOT NULL DEFAULT true, ADD COLUMN IF NOT EXISTS hidden boolean NOT NULL DEFAULT false;
+        ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS notice boolean NOT NULL DEFAULT false;
+        CREATE TABLE IF NOT EXISTS chat_desks (department text PRIMARY KEY, user_id bigint NOT NULL REFERENCES users);
+        GRANT SELECT, INSERT, UPDATE, DELETE ON chat_desks TO academy_app;
+        COMMENT ON SCHEMA academy IS '9'""")
 
 
 def renew_clip(db, config):

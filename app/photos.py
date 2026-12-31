@@ -110,7 +110,7 @@ def add(db, folder, manual_id, user_id, data, name, kind=None, origin="upload", 
     try:
         picture = data if origin == "manual" else redraw(data)
     except Exception:
-        raise Problem(400, "읽을 수 없는 사진입니다. JPG, PNG, WEBP 사진을 올려 주세요.") from None
+        raise Problem(400, "읽을 수 없는 사진입니다. JPG, PNG, WEBP 사진을 등록하세요.") from None
     if len(keys(db, manual_id)) >= MAX:
         raise Problem(400, f"매뉴얼마다 사진은 {MAX}장까지 올릴 수 있습니다.")
     name = " ".join(name.split())[:40]
@@ -130,7 +130,7 @@ def keys(db, manual_id):
 
 
 def usable(db, manual_id):
-    """담당자가 이름과 종류를 확인한 사진만 로컬 AI에게 넘긴다."""
+    """담당자가 이름과 종류를 확인한 사진만 AI에게 넘긴다."""
     return [{k: p[k] for k in ("key", "name", "kind")} for p in listing(db, manual_id) if p["state"] == "ok"]
 
 
@@ -151,7 +151,7 @@ def wipe(files):
         for file in files:
             file.unlink(missing_ok=True)
     except PermissionError:
-        raise Problem(409, "누군가 보고 있는 파일이라 지우지 못했습니다. 잠시 뒤 다시 지워 주세요.") from None
+        raise Problem(409, "누군가 보고 있는 파일이라 지우지 못했습니다. 잠시 뒤 다시 삭제하세요.") from None
 
 
 def crossed(db, manual_id, form):
@@ -195,6 +195,6 @@ def confirm(db, manual_id, form):
                 raise Problem(409, f"‘{p['name'] or p['key']}’ 사진은 콘텐츠에 쓰이고 있어 뺄 수 없습니다. 먼저 콘텐츠에서 다른 사진으로 바꿔 주세요.")
             db.execute("UPDATE photos SET state = 'removed' WHERE id = %s", (p["id"],))
         elif seen(name) < 2 or kind not in KINDS:
-            raise Problem(400, "쓸 사진마다 이름을 2자 이상 적어 주세요. 쓰지 않을 사진은 ‘쓰지 않음’에 표시하세요.")
+            raise Problem(400, "쓸 사진마다 이름을 2자 이상 입력하세요. 쓰지 않을 사진은 ‘쓰지 않음’에 표시하세요.")
         else:
             db.execute("UPDATE photos SET name = %s, kind = %s, state = 'ok' WHERE id = %s", (name, kind, p["id"]))

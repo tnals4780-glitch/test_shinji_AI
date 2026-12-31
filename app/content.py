@@ -180,7 +180,7 @@ def _title(db, title, manual_id=None):
     db.execute("SELECT pg_advisory_xact_lock(hashtext('academy.title'))")          # 같은 제목을 동시에 올려도 하나만 통과한다
     if db.execute("""SELECT 1 FROM manuals m JOIN manual_versions v ON v.manual_id = m.id AND v.version = m.latest_version
             WHERE %s IN (m.title, v.title) AND m.id IS DISTINCT FROM %s""", (title, manual_id)).fetchone():      # 새 판을 새 매뉴얼로 올리면 옛 판이 계속 공개된 채 남는다
-        raise Problem(409, "제목이 같은 매뉴얼이 이미 있습니다. 새 판이라면 그 매뉴얼을 열어 ‘개정본 올리기’를 눌러 주세요. 다른 매뉴얼이라면 제목을 다르게 적어 주세요.")
+        raise Problem(409, "제목이 같은 매뉴얼이 이미 있습니다. 새 판이라면 그 매뉴얼을 열어 ‘개정본 등록’를 눌러 주세요. 다른 매뉴얼이라면 제목을 다르게 적어 주세요.")
     return title
 
 
@@ -232,7 +232,7 @@ def revise(db, user_id, manual_id, expected, title, note, departments, text, fil
             making = c["state"] == "generating"
             db.execute("""UPDATE courses SET version_id = %s, state = 'draft', origin = %s, progress = '', edit_no = edit_no + 1, problem = %s, content = %s, fields = %s WHERE id = %s""",
                        (vid, "manual" if making else c["origin"], f"v{F.josa(version, '이/가')} 등록되어 초안으로 돌아왔습니다. " + (f"근거로 쓴 절이 바뀐 곳이 {len(hit)}곳 있으니 확인해 주세요." if hit else "바뀐 근거는 없습니다.")
-                        + (" 로컬 AI가 만들던 것은 멈췄습니다. 새 정리 자료를 확정한 뒤 ‘다시 하기’를 누르거나 직접 써 주세요." if making else ""),
+                        + (" AI가 만들던 것은 멈췄습니다. 새 정리 자료를 확정한 뒤 ‘다시 하기’를 누르거나 직접 써 주세요." if making else ""),
                         Jsonb(stamp(c["content"], version_info(db, vid))), Jsonb({**c["fields"], "changed": {**c["fields"].get("changed", {}), **hit}}), c["id"]))
             event(db, c["id"], user_id, "새 판으로 옮김", f"v{version}", c["content"])
     return vid
@@ -350,7 +350,7 @@ def lock_facts(db, version_id, facts_no=None):
         raise Problem(409, "지난 개정본의 정리 자료는 고칠 수 없습니다. 최신 개정본에서 고쳐 주세요.")
     if facts_no is not None:
         if info["facts_state"] == "running":
-            raise Problem(409, "로컬 AI가 정리하는 중입니다. 끝난 뒤에 고쳐 주세요.")
+            raise Problem(409, "AI가 정리하는 중입니다. 끝난 뒤에 고쳐 주세요.")
         if info["facts_no"] != facts_no:
             raise Problem(409, "그사이 다른 사람이 정리 자료를 고쳤습니다. 새로 고쳐 확인해 주세요.")
         used = db.execute("SELECT 1 FROM courses WHERE version_id = %s AND state IN ('generating','review','published') LIMIT 1", (version_id,)).fetchone()
@@ -365,7 +365,7 @@ def confirm_facts(db, user_id, version_id, facts_no, emergency=(), none=False, r
     info = lock_facts(db, version_id, facts_no)
     sections = get_sections(db, version_id)
     if bool(emergency) == bool(none) or set(emergency) - set(sections):
-        raise Problem(400, "다쳤거나 사고가 났을 때 볼 절을 고르거나, 없으면 ‘응급 절이 없습니다’에 표시해 주세요. 고친 정리 자료는 저장되어 있습니다.")
+        raise Problem(400, "응급 상황 안내을 고르거나, 없으면 ‘응급 절이 없습니다’에 표시해 주세요. 고친 정리 자료는 저장되어 있습니다.")
     if not info["facts"]:
         raise Problem(400, "정리된 항목이 없습니다.")
     if not rest and set(filter(sections.get, sections)) - set(with_below(sections, emergency)):
@@ -388,7 +388,7 @@ def undecided(items, sections):
     lost = [x["sentence"] for x in ask["missing"] if not x["done"]]
     return [f"{text}(“{found[0][:40]}”{f' 외 {len(found) - 1}줄' if len(found) > 1 else ''})." for text, found in (
         ("정리에서 빠진 줄이 제목인지, 본문인지, 빼도 되는지 골라 주세요", lost), ("어느 제목 아래의 일인지 골라 주세요", [x["sentence"] for x in ask["torn"]]),
-        ("언제의 일인지 적거나 ‘늘 지키는 일’을 골라 주세요", ask["untold"])) if found]
+        ("적용 상황을 입력하거나 ‘늘 지키는 일’을 선택하세요", ask["untold"])) if found]
 
 
 def with_below(sections, names):
@@ -982,7 +982,7 @@ def check_course(kind, content, info, sections, pictures=(), fields=None):
         for path, x in parts(kind, content):
             if x["source_section"] not in sections or not set(x.get("facts") or []) <= ids:
                 errors.append(Trouble(f"{path_name(path)}: 지금 정리 자료에 없는 근거입니다. 근거를 다시 골라 주세요.", path))
-        errors += [Trouble(f"{path_name(path)}: 근거로 쓴 “{open_[0][:60]}”이 언제의 일인지 정해지지 않았습니다. 정리 자료에서 ‘이 절은 언제의 일인가요?’를 먼저 정해 주세요.", path)
+        errors += [Trouble(f"{path_name(path)}: 근거로 쓴 “{open_[0][:60]}”이 언제의 일인지 정해지지 않았습니다. 정리 자료에서 ‘적용 상황’를 먼저 정해 주세요.", path)
                    for path, x in parts(kind, content) if (open_ := W.open_(x, info["facts"], sections))]
         errors += [Trouble(text, path) for path, text in wrongs.clashes(kind, content, info["facts"], sections)[0]]
         for path, (_, _, lack, _) in B.asked(kind, content, (fields or {}).get("cells"), info["facts"], sections):      # 때는 짐작해서 붙이지 않는다. 근거를 모르는 보기는 담당자가 고르게 한다
@@ -1065,10 +1065,11 @@ def around(items, sections):
 def check_wrong(db, user, course_id, path, key, said, ok, fix=False):
     """담당자는 초안에서, 검수자는 검수 중에 직접 풀어 본 뒤 묶음마다 확인한다. fix 는 검수자가 「고쳐야 함」을 고른 것이다."""
     row = lock_course(db, course_id)
-    if row["state"] != {"author": "draft", "reviewer": "review"}[user["role"]]:
+    want = {"author": "draft", "reviewer": "review"}.get(user["role"], row["state"] if row["state"] in ("draft", "review") else "draft")      # 운영자는 초안에서는 작성자, 검수 중에는 검수자로 확인한다
+    if row["state"] != want:
         raise Problem(409, "지금은 답을 확인할 때가 아닙니다. 새로 고쳐 상태를 확인해 주세요.")
     now = answer_checks(db, row, user["id"])
-    if user["role"] == "reviewer" and str(path).startswith(("questions/", "rounds/")) and str(path).split("/")[-1] not in map(str, now["solved"]):
+    if want == "review" and str(path).startswith(("questions/", "rounds/")) and str(path).split("/")[-1] not in map(str, now["solved"]):
         raise Problem(400, "먼저 직접 풀어 본 뒤 확인해 주세요. ‘해 보기’에서 이 자리를 풀면 표시할 수 있습니다.")
     row["fields"] = wrongs.mark(row, now["wrongs"], now["groups"], user, path, key, said, ok)
     row["fields"]["fix"] = {k: v for k, v in now["fix"].items() if k != path} | ({path: user["name"]} if fix and not ok else {})
@@ -1097,7 +1098,7 @@ def new_course(db, user_id, version_id, kind, origin, state, content, fields=Non
     cid = db.execute("""INSERT INTO courses(version_id, kind, state, origin, content, fields, replaces, created_by)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
                      (version_id, kind, state, origin, Jsonb(content), Jsonb(fields or {}), replaces, user_id)).fetchone()["id"]
-    event(db, cid, user_id, "초안 시작", {"local_ai": "로컬 AI", "manual": "직접 작성", "sample": "설치 예시"}[origin], content)
+    event(db, cid, user_id, "초안 시작", {"local_ai": "AI", "manual": "직접 작성", "sample": "설치 예시"}[origin], content)
     return cid
 
 
@@ -1290,7 +1291,7 @@ def unread(row):
     """로컬 AI가 지어낸 글 가운데 담당자가 아직 그 자리를 열어 보지 않은 것."""
     seen = row["fields"].get("read") or {}
     texts = dict(walk(row["content"]))
-    return [Trouble(f"{path_name(p)}: 로컬 AI가 지어낸 글입니다. 열어서 읽어 보고, 맞지 않으면 고쳐 주세요.", p)
+    return [Trouble(f"{path_name(p)}: AI가 지어낸 글입니다. 열어서 읽어 보고, 맞지 않으면 고쳐 주세요.", p)
             for p in row["fields"].get("unsourced") or [] if (t := texts.get(p, "").strip()) and BLANK not in t and seen.get(p) != texts[p][:600]]
 
 
@@ -1886,7 +1887,7 @@ def world(db, user):
         {LIVE.replace("WHERE", "JOIN videos d ON d.course_id = c.id AND d.state = 'published' WHERE", 1)} AND c.kind = 'video' ORDER BY c.id DESC""", who).fetchall()
     return {"closed": held, "films": films, "quizzes": quizzes(db, user), "episodes": [{
         "id": r["id"], "title": r["e"]["title"], "tagline": r["e"]["tagline"], "cover": r["e"]["cover"],
-        **_site(r), "total": len(r["e"]["rounds"]), "cleared": 0 if r["completed_at"] else r["cleared_rounds"] or 0,
+        **_site(r), "sites": _sites(r), "total": len(r["e"]["rounds"]), "cleared": 0 if r["completed_at"] else r["cleared_rounds"] or 0,
         "opening": {"speaker": r["e"]["intro"][0]["speaker"], "line": r["e"]["intro"][0]["line"]},
         "status": _status(r)} for r in live]}
 
@@ -1899,6 +1900,13 @@ def _status(r):
         return "new"
     at = (r["state"] or {}).get("r")
     return "between" if r["cleared_rounds"] and (at if type(at) is int else 0) < r["cleared_rounds"] else "playing"
+
+
+def _sites(r):
+    """기계실 표지판과 전체 목록에 하나씩 보일 현장들. 앞 현장을 마쳐야 다음 현장이 열린다."""
+    done, cleared = bool(r["completed_at"]), r["cleared_rounds"] or 0
+    note = lambda i: "완료" if done or i < cleared else "앞 현장 완료 후 열림" if i > cleared else "이어서 하기" if r["updated_at"] else "시작하기"
+    return [{"place": x["place"], "scene": x["scene"], "machine": quiz_machine(x["place"], (r["manual_title"], json.dumps(x, ensure_ascii=False))), "open": done or i <= cleared, "note": note(i)} for i, x in enumerate(r["e"]["rounds"])]
 
 
 def _site(r):
@@ -1917,11 +1925,42 @@ def live_course(db, user, course_id, kind):
                {"dept": user["department"], "id": course_id, "kind": kind}, CLOSED)
 
 
+# 기계실에서 퀴즈와 현장 자리에 세울 기계. 이름은 static/room/room3d.js 의 topics 와 같다.
+QUIZ_MACHINES = (
+    ("forklift", "지게차 팔레트 파렛트 운반차"),
+    ("truck", "상차 하차 하역 화물 적재 짐칸 트럭 택배"),
+    ("conveyor", "컨베이어 콘베이어 벨트 포장 선별 라인작업"),
+    ("crane", "크레인 호이스트 인양 줄걸이 와이어 슬링 권상"),
+    ("robot", "로봇 자동화 자동설비"),
+    ("press", "프레스 절단 절곡 사출 금형 선반 연삭 그라인더 끼임 협착 가공"),
+    ("weld", "용접 용단 불티 아크"),
+    ("ladder", "사다리 비계 고소 추락 작업발판 지붕"),
+    ("gas", "가스 고압용기 충전 질식 밀폐 LPG 산소 질소"),
+    ("chemical", "화학 약품 세척제 용제 유해물질 MSDS 산성 도료 페인트 폐기물"),
+    ("electric", "배전반 전기 정전 감전 차단기 분전반 전원 누전 충전부 배선"),
+    ("fire", "화재 소화 소방 대피 비상구 피난"),
+    ("pump", "펌프 배관 밸브 압력 보일러 냉동기 압축기 콤프레서 컴프레서 급수 유압"),
+    ("gear", "보호구 안전모 안전화 장갑 보안경 귀마개"))
+
+
+def quiz_machine(title, text=""):
+    """기계실에서 퀴즈와 현장 자리에 세울 기계. 제목에 나온 말로 먼저 정하고, 제목으로 알 수 없으면 문제에 가장 자주 나온 말로 정한다. 그래도 모르면 보호구 보관함."""
+    for body in (title, *([text] if isinstance(text, str) else text)):
+        low = re.sub(r"\s+", "", body).lower()
+        n, name = max(((sum(low.count(w.lower()) for w in words.split()), name) for name, words in QUIZ_MACHINES), key=lambda x: x[0])
+        if n:
+            return name
+    return "gear"
+
+
 def quizzes(db, user, manual_id=None):
     """직원에게 공개한 퀴즈. manual_id를 주면 그 매뉴얼 것만."""
-    return db.execute(f"""SELECT c.id, m.title, jsonb_array_length(c.content->'questions') AS count {LIVE} AND c.kind = 'quiz'
+    rows = db.execute(f"""SELECT c.id, m.title, c.content->>'questions' AS text, jsonb_array_length(c.content->'questions') AS count,
+            (SELECT count(DISTINCT d.item) FROM decisions d WHERE d.user_id = %(uid)s AND d.course_id = c.id AND d.kind = 'quiz') >= jsonb_array_length(c.content->'questions') AS done {LIVE} AND c.kind = 'quiz'
         AND (%(mid)s::bigint IS NULL OR m.id = %(mid)s) ORDER BY m.title, c.id""",
-                      {"dept": user["department"], "mid": manual_id}).fetchall()
+                      {"dept": user["department"], "mid": manual_id, "uid": user["id"]}).fetchall()
+    names = [r["title"] for r in rows]        # 한 매뉴얼에 퀴즈가 여럿이면 번호를 붙여 가려낸다
+    return [{**r, "machine": quiz_machine(r["title"], r.pop("text")), "title": f"{r['title']} ({names[:i + 1].count(r['title'])})" if names.count(r["title"]) > 1 else r["title"]} for i, r in enumerate(rows)]
 
 
 def my_progress(db, user, course_id):
@@ -2342,6 +2381,29 @@ def letters(db, user):
         # 옛 판이 다른 부서 전용이었으면 옛 문장, 없어진 절, 어디가 달라졌는지, 무엇을 고쳤다는 말을 모두 보내지 않는다
         out.append(r | {"book": T.book(get_sections(db, r["id"]))} | (_changed(get_sections(db, old), get_sections(db, r["id"])) if r["knew"] else {"changes": [], "removed": [], "change_note": ""}))
     return out
+
+
+def news(db, user):
+    """아직 확인하지 않은 매뉴얼 개정. 화면이 1분마다 물으므로 절을 견주지 않고 이름만 준다. 고르는 조건은 letters 와 같다."""
+    return db.execute(f"""SELECT v.id, m.title, v.version
+        {_CURRENT.replace("WHERE", "LEFT JOIN letter_reads r ON r.version_id = v.id AND r.user_id = %(uid)s WHERE", 1)}
+          AND v.version > 1 AND m.latest_version = m.current_version AND r.at IS NULL
+          AND EXISTS (SELECT 1 FROM manual_versions x WHERE x.manual_id = m.id AND x.version < v.version AND x.published_at IS NOT NULL)
+        ORDER BY v.published_at DESC""", {"dept": user["department"], "uid": user["id"]}).fetchall()
+
+
+def letter_status(db):
+    """운영자가 보는 개정 확인 현황: 공개된 개정본마다 볼 수 있는 재직 직원과 확인한 때."""
+    rows = db.execute("""SELECT v.id, m.title, v.version, v.change_note, v.published_at, m.departments, m.latest_version > m.current_version AS revising
+        FROM manuals m JOIN manual_versions v ON v.manual_id = m.id AND v.version = m.current_version
+        WHERE v.version > 1 AND EXISTS (SELECT 1 FROM manual_versions x WHERE x.manual_id = m.id AND x.version < v.version AND x.published_at IS NOT NULL)
+        ORDER BY v.published_at DESC""").fetchall()
+    for r in rows:
+        people = db.execute("""SELECT u.name, u.department, u.login, l.at FROM users u LEFT JOIN letter_reads l ON l.user_id = u.id AND l.version_id = %s
+            WHERE u.retired_at IS NULL AND u.role = 'employee' AND (cardinality(%s::text[]) = 0 OR u.department = ANY(%s::text[]))
+            ORDER BY l.at IS NOT NULL, u.department, u.name""", (r["id"], r["departments"], r["departments"])).fetchall()
+        r["people"], r["done"] = people, sum(p["at"] is not None for p in people)
+    return rows
 
 
 def read_letter(db, user, version_id):
