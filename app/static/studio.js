@@ -363,7 +363,7 @@ if (box) {
   /* AI가 지어낸 글은 그 자리가 화면에 1초 넘게 보여야 읽은 것으로 친다. 접힌 채로는 넘어가지 않는다 */
   const unseen = new IntersectionObserver(all => all.forEach(x => { const e = x.target; clearTimeout(e.wait); if (!x.isIntersecting) return;
     e.wait = setTimeout(() => { const p = e.dataset.path, t = pieceAt(p); if (typeof t !== "string") return; unseen.unobserve(e); FL.read[p] = t.slice(0, 600); D.errors = D.errors.filter(q => q.path !== p || !q.text.includes("지어낸 글")); const tag = e.querySelector(".tag.made"); if (tag) tag.textContent = "매뉴얼에 없는 말, 읽음"; mark(); showErrors(D.errors); }, 1000); }), {threshold: .6});
-  let n = 0; const opened = new Set(["game", "quiz", "video"].map(k => k + 0)); opened.add(D.kind + 1); opened.add("game2");
+  let n = 0; const opened = new Set([D.kind + 1, "game2"]);
   const HARSH = ["result_bad1", "result_bad2"];       // game.js 와 같은 규칙
   const newId = () => "x" + Array.from(crypto.getRandomValues(new Uint8Array(6)), v => "abcdefghijkmnpqrstuvwxyz23456789"[v % 32]).join("");
   const fact = id => D.facts.find(f => f.id === id);
